@@ -973,7 +973,39 @@
     mascotWrap.addEventListener('pointerup', endDrag);
     mascotWrap.addEventListener('pointercancel', endDrag);
 
+    let eyeTargetX = 0, eyeTargetY = 0, eyeCurX = 0, eyeCurY = 0;
+    let idleTilt = 0, idleTiltTarget = 0;
+    let nextMicroAt = performance.now() + 1800;
+
+    function runIdleMicroLife(now) {
+      if (currentState !== 'idle' || dragging || (hasPhysics && (Math.abs(vx) > 0.3 || Math.abs(vy) > 0.3))) return;
+      if (now < nextMicroAt) return;
+      const r = Math.random();
+      if (r < 0.45) {
+        eyeTargetX = (Math.random() - 0.5) * 14;
+        eyeTargetY = (Math.random() - 0.5) * 8;
+        idleTiltTarget = (Math.random() - 0.5) * 7;
+        nextMicroAt = now + 1500 + Math.random() * 1300;
+      } else if (r < 0.78) {
+        eyeTargetX = 0;
+        eyeTargetY = 0;
+        idleTiltTarget = 0;
+        nextMicroAt = now + 2000 + Math.random() * 1800;
+      } else if (r < 0.92) {
+        eyeTargetX = 0;
+        eyeTargetY = 0;
+        idleTiltTarget = (Math.random() > 0.5 ? 1 : -1) * 6;
+        setState('happy', 1100);
+        nextMicroAt = now + 2500 + Math.random() * 1600;
+      } else {
+        idleTiltTarget = 0;
+        setState('sleep', 1200);
+        nextMicroAt = now + 2800 + Math.random() * 1800;
+      }
+    }
+
     function physicsLoop(now) {
+      runIdleMicroLife(now);
       const sw = stageEl ? stageEl.clientWidth : 320;
       const sh = stageEl ? stageEl.clientHeight : 280;
       const mw = mascotWrap.clientWidth || 160;
@@ -1018,10 +1050,20 @@
         }
       }
 
-      mascotWrap.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) rotate(${rot.toFixed(1)}deg)`;
-      const eyeX = Math.max(-6, Math.min(6, vx * 1.3));
-      const eyeY = Math.max(-4, Math.min(4, vy * 0.6));
-      faceGroup.style.transform = `translate(${eyeX.toFixed(1)}px, ${eyeY.toFixed(1)}px)`;
+      mascotWrap.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) rotate(${(rot + idleTilt).toFixed(1)}deg)`;
+      const velEyeX = Math.max(-6, Math.min(6, vx * 1.3));
+      const velEyeY = Math.max(-4, Math.min(4, vy * 0.6));
+      const targetEX = Math.abs(vx) > 0.3 || Math.abs(vy) > 0.3 ? velEyeX : eyeTargetX;
+      const targetEY = Math.abs(vx) > 0.3 || Math.abs(vy) > 0.3 ? velEyeY : eyeTargetY;
+      eyeCurX += (targetEX - eyeCurX) * 0.12;
+      eyeCurY += (targetEY - eyeCurY) * 0.12;
+      idleTilt += (idleTiltTarget - idleTilt) * 0.08;
+      faceGroup.style.transform = `translate(${eyeCurX.toFixed(1)}px, ${eyeCurY.toFixed(1)}px)`;
+      const fullFaceG = document.getElementById('fullFaceGroup');
+      if (fullFaceG) {
+        fullFaceG.style.transform = `translate(${(eyeCurX * 1.5).toFixed(1)}px, ${(eyeCurY * 1.5).toFixed(1)}px) rotate(${(idleTilt * 0.4).toFixed(1)}deg)`;
+        fullFaceG.style.transformOrigin = '110px 90px';
+      }
 
       requestAnimationFrame(physicsLoop);
     }
