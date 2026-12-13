@@ -551,7 +551,7 @@
 
   <div class="controls">
     <div class="card">
-      <div class="card-title"><span>화면 스타일 · v3.7</span></div>
+      <div class="card-title"><span>화면 스타일 · v3.8</span></div>
       <div class="pill-grid" id="viewPills">
         <button class="pill active" data-view="figure" onclick="setViewMode('figure')">🧡 3D 피규어</button>
         <button class="pill" data-view="face" onclick="setViewMode('face')">🖥️ 꽉 찬 얼굴</button>
@@ -935,8 +935,74 @@
       speakKorean('이 톤은 어떠세요?');
     }
 
-    function speakKorean(text) {
-      if (!soundOn || !('speechSynthesis' in window)) return;
+    let cachedNeAudioUrl = null;
+    let currentAudioEl = null;
+
+    async function preloadNeTts() {
+      const tok = getBridgeToken();
+      if (!tok || cachedNeAudioUrl) return;
+      try {
+        const res = await fetch(PET_BRIDGE_URL + '/pet/tts', {
+          method: 'POST',
+          headers: { 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: '네?', voice: 'ko-KR-SunHiNeural' })
+        });
+        if (!res.ok) return;
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (ct.includes('application/json')) {
+          const j = await res.json();
+          if (j.audioBase64) cachedNeAudioUrl = 'data:audio/mp3;base64,' + j.audioBase64;
+        } else {
+          const blob = await res.blob();
+          cachedNeAudioUrl = URL.createObjectURL(blob);
+        }
+      } catch (e) {}
+    }
+
+    async function speakKorean(text, preAudioBase64 = null) {
+      if (!soundOn) return;
+      if (currentAudioEl) { try { currentAudioEl.pause(); } catch(e) {} currentAudioEl = null; }
+      if (preAudioBase64) {
+        try {
+          currentAudioEl = new Audio('data:audio/mp3;base64,' + preAudioBase64);
+          await currentAudioEl.play();
+          return;
+        } catch (e) {}
+      }
+      if (text === '네?' && cachedNeAudioUrl) {
+        try {
+          currentAudioEl = new Audio(cachedNeAudioUrl);
+          await currentAudioEl.play();
+          return;
+        } catch (e) {}
+      }
+      const tok = getBridgeToken();
+      if (tok) {
+        try {
+          const res = await fetch(PET_BRIDGE_URL + '/pet/tts', {
+            method: 'POST',
+            headers: { 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: text.slice(0, 400), voice: 'ko-KR-SunHiNeural' })
+          });
+          if (res.ok) {
+            const ct = (res.headers.get('content-type') || '').toLowerCase();
+            let srcUrl = '';
+            if (ct.includes('application/json')) {
+              const j = await res.json();
+              if (j.audioBase64) srcUrl = 'data:audio/mp3;base64,' + j.audioBase64;
+            } else {
+              const blob = await res.blob();
+              srcUrl = URL.createObjectURL(blob);
+            }
+            if (srcUrl) {
+              currentAudioEl = new Audio(srcUrl);
+              await currentAudioEl.play();
+              return;
+            }
+          }
+        } catch (e) {}
+      }
+      if (!('speechSynthesis' in window)) return;
       try {
         window.speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(text);
@@ -976,7 +1042,7 @@
         const duration = Math.min(8000, Math.max(2600, reply.length * 110));
         setState('talking', duration);
         showSpeech(reply, duration);
-        speakKorean(reply);
+        speakKorean(reply, data.audioBase64 || null);
         if (st) st.textContent = data.forwarded ? '📬 로디(플립5)에게도 전달됨' : '✅ 답변 완료';
         beep(780, 0.06);
       } catch (e) {
@@ -1618,6 +1684,7 @@
     if (savedBridgeTok) {
       document.getElementById('bridgeTokenInput').value = savedBridgeTok;
       document.getElementById('bridgeStatusText').textContent = '✅ 토큰 저장됨 · 연결 확인을 눌러보세요!';
+      preloadNeTts();
     }
     document.getElementById('soundStatus').textContent = soundOn ? '소리 켜짐' : '무음';
     document.getElementById('soundBtn').classList.toggle('on', soundOn);
