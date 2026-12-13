@@ -68,8 +68,8 @@
     }
 
     body.clean-mode .mascot-wrap {
-      width: 94%;
-      max-width: 420px;
+      width: 92vw;
+      max-width: 440px;
     }
 
     body.face-full .cover-stage {
@@ -526,7 +526,7 @@
 
   <div class="controls">
     <div class="card">
-      <div class="card-title"><span>화면 스타일</span></div>
+      <div class="card-title"><span>화면 스타일 · v2.4</span></div>
       <div class="pill-grid" id="viewPills">
         <button class="pill active" data-view="figure" onclick="setViewMode('figure')">🧡 3D 피규어</button>
         <button class="pill" data-view="face" onclick="setViewMode('face')">🖥️ 꽉 찬 얼굴</button>
@@ -854,12 +854,15 @@
       window.addEventListener('devicemotion', (e) => {
         const a = e.accelerationIncludingGravity || e.acceleration;
         if (!a) return;
-        sensorReceived = true;
         const x = a.x || 0, y = a.y || 0, z = a.z || 0;
+        if (prevAcc.x === 0 && prevAcc.y === 0 && prevAcc.z === 0) {
+          prevAcc = { x, y, z };
+          return;
+        }
         const delta = Math.abs(x - prevAcc.x) + Math.abs(y - prevAcc.y) + Math.abs(z - prevAcc.z);
         const mag = Math.abs(x) + Math.abs(y) + Math.abs(z);
         prevAcc = { x, y, z };
-        if ((delta > 15 || mag > 22) && Date.now() - lastShake > 1600) {
+        if ((delta > 8.5 || mag > 18.5) && Date.now() - lastShake > 1400) {
           lastShake = Date.now();
           triggerTumble();
         }
@@ -1091,14 +1094,8 @@
       if (!dragging) {
         const isMoving = Math.abs(vx) > 0.08 || Math.abs(vy) > 0.08 || Math.abs(vrot) > 0.2 || (hasPhysics && py < maxY - 1);
 
-        if (sensorReceived) {
-          vx += gyroAx;
-          vy += gyroAy;
-        } else if (isMoving) {
+        if (isMoving) {
           vy += 0.3;
-        }
-
-        if (isMoving || sensorReceived) {
           px += vx;
           py += vy;
           vx *= 0.985;
