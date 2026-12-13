@@ -1,0 +1,21 @@
+name: Train Rody Wake Word
+on:
+  workflow_dispatch:
+  push:
+    paths: [ 'scripts/train_rody.py' ]
+    branches: [ android-wake ]
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: pip install edge-tts torch onnx onnxruntime numpy scipy
+      - run: python scripts/train_rody.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rody-ya-onnx
+          path: app/src/main/assets/rody_ya_v0.1.onnx
