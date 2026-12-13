@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>클로드 펫</title>
+  <meta name="theme-color" content="#000000" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <meta name="apple-mobile-web-app-title" content="클로드 펫" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <style>
+    :root {
+      --bg: #000000;
+      --panel: #111113;
+      --border: #26262b;
+      --orange: #ff6b1a;
+      --orange-dark: #d44e06;
+      --orange-light: #ff8a47;
+      --text: #f5f5f7;
+      --muted: #9a9aa3;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Pretendard, -apple-system, BlinkMacSystemFont, sans-serif;
+      min-height: 100dvh;
+      overflow-x: hidden;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 12px calc(20px + env(safe-area-inset-bottom));
+      gap: 12px;
+    }
+
+    body.clean-mode {
+      justify-content: center;
+      padding: 0;
+    }
+
+    body.clean-mode .controls,
+    body.clean-mode .status-strip {
+      display: none;
+    }
+
+    body.clean-mode .cover-stage {
+      border-color: transparent;
+      max-width: 100%;
+      width: 100%;
+      height: 100dvh;
+      aspect-ratio: auto;
+      border-radius: 0;
+    }
+
+    body.clean-mode .mascot-wrap {
+      width: 84%;
+      max-width: 320px;
+    }
+
+    .mode-toggle {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));
+      right: 12px;
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: rgba(255, 255, 255, 0.55);
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 30;
+    }
+
+    body:not(.clean-mode) .mode-toggle {
+      background: rgba(255, 107, 26, 0.2);
+      border-color: rgba(255, 107, 26, 0.5);
+      color: #ff9a62;
+    }
+
+    .cover-stage {
+      width: 100%;
+      max-width: 390px;
+      aspect-ratio: 1 / 1;
+      background: #000000;
+      border: 1px solid #1e1e22;
+      border-radius: 28px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      user-select: none;
+      touch-action: manipulation;
+    }
+
+    .status-strip {
+      position: absolute;
+      top: 14px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: rgba(255, 107, 26, 0.14);
+      color: #ff9a62;
+      border: 1px solid rgba(255, 107, 26, 0.3);
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-weight: 600;
+      font-size: 11px;
+    }
+
+    .memo-pin {
+      position: absolute;
+      bottom: 14px;
+      left: 16px;
+      right: 16px;
+      text-align: center;
+      font-size: 13px;
+      font-weight: 600;
+      color: #ffd5bd;
+      background: rgba(255, 107, 26, 0.12);
+      border: 1px dashed rgba(255, 107, 26, 0.35);
+      border-radius: 12px;
+      padding: 6px 10px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      z-index: 3;
+    }
+
+    .memo-pin.hidden {
+      display: none;
+    }
+
+    .speech-bubble {
+      position: absolute;
+      top: 46px;
+      max-width: 82%;
+      background: #1a1a1f;
+      border: 1px solid #35353d;
+      color: #ffffff;
+      padding: 7px 13px;
+      border-radius: 16px;
+      font-size: 13px;
+      font-weight: 600;
+      text-align: center;
+      opacity: 0;
+      transform: translateY(6px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      pointer-events: none;
+      z-index: 4;
+    }
+
+    .speech-bubble.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .mascot-wrap {
+      width: 56%;
+      max-width: 205px;
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+      will-change: transform;
+      z-index: 2;
+    }
+
+    .mascot-wrap:active {
+      cursor: grabbing;
+    }
+
+    /* Animations */
+    @keyframes breathe {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-4px); }
+    }
+    @keyframes bounceHappy {
+      0%, 100% { transform: translateY(0) scale(1); }
+      40% { transform: translateY(-14px) scale(1.04, 0.96); }
+      70% { transform: translateY(0) scale(0.97, 1.03); }
+    }
+    @keyframes tumble {
+      0% { transform: rotate(0deg) scale(1); }
+      25% { transform: rotate(-18deg) translateX(-10px); }
+      50% { transform: rotate(360deg) scale(1.05); }
+      75% { transform: rotate(378deg) translateX(10px); }
+      100% { transform: rotate(360deg) scale(1); }
+    }
+    @keyframes floatUp {
+      0%, 100% { transform: translateY(0); opacity: 0.9; }
+      50% { transform: translateY(-6px); opacity: 1; }
+    }
+    @keyframes waveArm {
+      0%, 100% { transform: rotate(0deg); }
+      50% { transform: rotate(-28deg); }
+    }
+    @keyframes talkMouth {
+      0%, 100% { transform: scaleY(0.55); }
+      50% { transform: scaleY(1.15); }
+    }
+    @keyframes blinkEye {
+      0%, 92%, 100% { transform: scaleY(1); }
+      96% { transform: scaleY(0.12); }
+    }
+
+    .talk-mouth { transform-box: fill-box; transform-origin: center; animation: talkMouth 0.24s ease-in-out infinite; }
+    .blink-eye { transform-box: fill-box; transform-origin: center; animation: blinkEye 4.2s ease-in-out infinite; }
+
+    .state-idle svg { animation: breathe 3s ease-in-out infinite; }
+    .state-happy svg, .state-love svg { animation: bounceHappy 0.8s ease-in-out infinite; }
+    .state-tumble svg { animation: tumble 0.85s ease-in-out; }
+    .state-listening svg { transform: rotate(-7deg); transition: transform 0.25s ease; }
+    .state-sleep svg { opacity: 0.88; animation: breathe 4.5s ease-in-out infinite; }
+    .state-talking svg { animation: bounceHappy 0.45s ease-in-out infinite; }
+
+    .float-icon { animation: floatUp 1.5s ease-in-out infinite; }
+    .wave-arm { transform-box: fill-box; transform-origin: right center; animation: waveArm 0.45s ease-in-out infinite; }
+
+    /* Mini-game overlay inside cover stage */
+    .game-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.92);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 20px;
+      z-index: 10;
+    }
+
+    .game-overlay.active {
+      display: flex;
+    }
+
+    .rps-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    .rps-btn {
+      background: #1c1c21;
+      border: 1px solid #35353f;
+      color: #fff;
+      font-size: 26px;
+      width: 64px;
+      height: 64px;
+      border-radius: 18px;
+      cursor: pointer;
+    }
+
+    .rps-btn:active {
+      transform: scale(0.92);
+      background: #2b2b33;
+    }
+
+    /* Controls below stage */
+    .controls {
+      width: 100%;
+      max-width: 390px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .card-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .pill-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .pill {
+      background: #1c1c21;
+      color: #e4e4ea;
+      border: 1px solid #2e2e36;
+      border-radius: 999px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .pill.active {
+      background: var(--orange);
+      border-color: var(--orange-light);
+      color: #000000;
+    }
+
+    .action-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .action-btn {
+      background: #1b1b20;
+      border: 1px solid #2e2e36;
+      color: var(--text);
+      border-radius: 12px;
+      padding: 9px 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+    }
+
+    .action-btn.on {
+      border-color: var(--orange);
+      color: #ff9a62;
+    }
+
+    .memo-row {
+      display: flex;
+      gap: 6px;
+    }
+
+    .memo-input {
+      flex: 1;
+      min-width: 0;
+      background: #09090b;
+      border: 1px solid #2e2e36;
+      color: #fff;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+
+    .memo-save {
+      background: var(--orange);
+      color: #000;
+      border: none;
+      border-radius: 10px;
+      padding: 0 12px;
+      font-weight: 700;
+      font-size: 12px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="clean-mode">
+  <button class="mode-toggle" id="modeToggle" onclick="toggleCleanMode()" title="메뉴 열기/닫기">⚙</button>
+  <div class="cover-stage" id="stage">
+    <div class="status-strip">
+      <span class="badge" id="stateBadge">● 대기 중</span>
+      <span id="batteryText">⚡ 테스트 대기</span>
+    </div>
+
+    <div class="speech-bubble" id="speech">안녕, 나은님! 🧡</div>
+
+    <div class="mascot-wrap state-idle" id="mascotWrap" aria-label="클로드 펫">
+      <svg viewBox="0 0 220 180" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <radialGradient id="ambientGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#ff6d1f" stop-opacity="0.22"/>
+            <stop offset="100%" stop-color="#ff6d1f" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="floorGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#ff6d1f" stop-opacity="0.28"/>
+            <stop offset="100%" stop-color="#ff6d1f" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="frontGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#ff782b"/>
+            <stop offset="100%" stop-color="#ff5e12"/>
+          </linearGradient>
+          <linearGradient id="topGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#ffa05c"/>
+            <stop offset="100%" stop-color="#ff8333"/>
+          </linearGradient>
+          <linearGradient id="sideGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#e25008"/>
+            <stop offset="100%" stop-color="#b83b02"/>
+          </linearGradient>
+        </defs>
+
+        <!-- Soft ambient & floor glow -->
+        <circle cx="110" cy="92" r="88" fill="url(#ambientGlow)"/>
+        <ellipse cx="112" cy="147" rx="70" ry="11" fill="url(#floorGlow)"/>
+
+        <!-- Floating FX -->
+        <g id="fxGroup" class="float-icon"></g>
+
+        <!-- Outfit (behind/top) -->
+        <g id="outfitBack"></g>
+
+        <!-- Left Arm (can wave) -->
+        <g id="leftArmGroup">
+          <polygon points="24,76 35,66 47,66 47,76" fill="url(#topGrad)"/>
+          <rect x="24" y="76" width="23" height="21" rx="2" fill="url(#frontGrad)"/>
+        </g>
+
+        <!-- 4 Stubby Legs (2 pairs with 3D depth) -->
+        <rect x="54" y="118" width="13" height="22" rx="1.5" fill="url(#frontGrad)"/>
+        <polygon points="67,118 73,113 73,135 67,140" fill="url(#sideGrad)"/>
+
+        <rect x="72" y="118" width="13" height="22" rx="1.5" fill="url(#frontGrad)"/>
+        <polygon points="85,118 91,113 91,135 85,140" fill="url(#sideGrad)"/>
+
+        <rect x="125" y="118" width="13" height="22" rx="1.5" fill="url(#frontGrad)"/>
+        <polygon points="138,118 144,113 144,135 138,140" fill="url(#sideGrad)"/>
+
+        <rect x="143" y="118" width="13" height="22" rx="1.5" fill="url(#frontGrad)"/>
+        <polygon points="156,118 162,113 162,135 156,140" fill="url(#sideGrad)"/>
+
+        <!-- 3D Top & Right Body -->
+        <polygon points="46,48 63,33 181,33 164,48" fill="url(#topGrad)"/>
+        <polygon points="164,48 181,33 181,105 164,120" fill="url(#sideGrad)"/>
+
+        <!-- Main Body Front -->
+        <rect x="46" y="48" width="118" height="72" rx="3" fill="url(#frontGrad)"/>
+        <!-- Subtle top edge highlight -->
+        <line x1="48" y1="49" x2="163" y2="49" stroke="#ffb47d" stroke-width="1" opacity="0.45"/>
+
+        <!-- Right Arm (with 3D depth) -->
+        <polygon points="164,76 175,66 197,66 186,76" fill="url(#topGrad)"/>
+        <polygon points="186,76 197,66 197,87 186,97" fill="url(#sideGrad)"/>
+        <rect x="164" y="76" width="22" height="21" rx="2" fill="url(#frontGrad)"/>
+
+        <!-- Face Group -->
+        <g id="faceGroup"></g>
+
+        <!-- Outfit (top hat/dino) -->
+        <g id="outfitFront"></g>
+      </svg>
+    </div>
+
+    <div class="memo-pin hidden" id="memoPin"></div>
+
+    <!-- Mini-game overlay -->
+    <div class="game-overlay" id="gameOverlay">
+      <div style="font-size:15px;font-weight:700;color:#ff9a62;">🎮 클로드와 가위바위보</div>
+      <div id="gameResult" style="font-size:13px;color:#e4e4ea;text-align:center;">하나 골라 주세요! (최고 연승: <span id="bestStreak">0</span>)</div>
+      <div class="rps-row">
+        <button class="rps-btn" onclick="playRps('✌️')">✌️</button>
+        <button class="rps-btn" onclick="playRps('✊')">✊</button>
+        <button class="rps-btn" onclick="playRps('✋')">✋</button>
+      </div>
+      <button class="pill" onclick="toggleGame(false)">닫기</button>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="card">
+      <div class="card-title">
+        <span>표정 · 상태 (9종)</span>
+        <span style="font-weight:500;">캐릭터 톡 탭해도 반응해요</span>
+      </div>
+      <div class="pill-grid" id="exprPills"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>뮤즈 참 · 모치 기능 테스트</span>
+        <span id="soundStatus" style="font-weight:500;">소리 켜짐</span>
+      </div>
+      <div class="action-row">
+        <button class="action-btn" onclick="triggerTumble()">🌀 흔들기</button>
+        <button class="action-btn" id="chargeBtn" onclick="toggleCharge()">⚡ 충전 모션</button>
+        <button class="action-btn" onclick="simulateTalk()">🎙️ 말 걸기</button>
+        <button class="action-btn" onclick="enableMotion()">📱 센서 켜기</button>
+        <button class="action-btn" onclick="toggleGame(true)">🎮 미니게임</button>
+        <button class="action-btn" id="soundBtn" onclick="toggleSound()">🔊 효과음</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>시즌 꾸미기</span></div>
+      <div class="pill-grid" id="outfitPills">
+        <button class="pill" data-outfit="none" onclick="setOutfit('none')">기본</button>
+        <button class="pill" data-outfit="santa" onclick="setOutfit('santa')">🎄 산타 모자</button>
+        <button class="pill" data-outfit="dino" onclick="setOutfit('dino')">🦕 공룡 뿔</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>데스크 메모판</span>
+        <button class="pill" style="padding:2px 8px;font-size:11px;" onclick="clearMemo()">지우기</button>
+      </div>
+      <div class="memo-row">
+        <input class="memo-input" id="memoInput" type="text" maxlength="32" placeholder="예: 하진이 약 챙기기 / 고령 장날" />
+        <button class="memo-save" onclick="saveMemo()">띄우기</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STATES = [
+      { id: 'idle', label: '기본', badge: '● 대기 중' },
+      { id: 'happy', label: '웃음 ^ ^', badge: '● 기분 최고' },
+      { id: 'listening', label: '듣는 중', badge: '● 듣는 중...' },
+      { id: 'thinking', label: '생각 ...', badge: '● 생각 중...' },
+      { id: 'talking', label: '말하기', badge: '● 말하는 중' },
+      { id: 'alert', label: '알림 !', badge: '● 확인 필요!' },
+      { id: 'sleep', label: '수면 zzz', badge: '● 휴식 중' },
+      { id: 'love', label: '하트 ♥', badge: '● 애정 충전' },
+      { id: 'wave', label: '인사 👋', badge: '● 반가워요!' }
+    ];
+
+    const LINES = [
+      '나은님, 부르셨어요? 🧡',
+      '오늘도 화이팅이에요!',
+      '미니PC는 제가 잘 보고 있어요 👀',
+      '하진이 공룡 얘기할까요? 🦕',
+      '물 한 잔 마시고 하세요!'
+    ];
+
+    let currentState = 'idle';
+    let isCharging = false;
+    let soundOn = localStorage.getItem('claude_pet_sound') !== 'off';
+    let currentOutfit = localStorage.getItem('claude_pet_outfit') || 'none';
+    let streak = 0;
+    let bestStreak = Number(localStorage.getItem('claude_pet_best') || '0');
+    let resetTimer = null;
+    let speechTimer = null;
+
+    const mascotWrap = document.getElementById('mascotWrap');
+    const faceGroup = document.getElementById('faceGroup');
+    const fxGroup = document.getElementById('fxGroup');
+    const leftArmGroup = document.getElementById('leftArmGroup');
+    const outfitFront = document.getElementById('outfitFront');
+    const stateBadge = document.getElementById('stateBadge');
+    const speech = document.getElementById('speech');
+
+    function beep(freq = 520, dur = 0.06) {
+      if (!soundOn || typeof AudioContext === 'undefined') return;
+      try {
+        const ctx = new AudioContext();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.value = freq;
+        gain.gain.value = 0.04;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        setTimeout(() => { osc.stop(); ctx.close(); }, dur * 1000);
+      } catch (e) {}
+    }
+
+    function showSpeech(text, ms = 2600) {
+      speech.textContent = text;
+      speech.classList.add('show');
+      clearTimeout(speechTimer);
+      speechTimer = setTimeout(() => speech.classList.remove('show'), ms);
+    }
+
+    function renderFace(state) {
+      let face = '';
+      let fx = '';
+      leftArmGroup.classList.remove('wave-arm');
+
+      if (state === 'idle') {
+        face = '<g class="blink-eye"><rect x="70" y="70" width="11" height="22" rx="2.5" fill="#141414"/><rect x="72" y="72" width="3" height="4" rx="1" fill="#ffffff" opacity="0.22"/></g><g class="blink-eye"><rect x="129" y="70" width="11" height="22" rx="2.5" fill="#141414"/><rect x="131" y="72" width="3" height="4" rx="1" fill="#ffffff" opacity="0.22"/></g>';
+      } else if (state === 'happy') {
+        face = '<ellipse cx="62" cy="95" rx="9" ry="5" fill="#ff9e8a" opacity="0.58"/><ellipse cx="148" cy="95" rx="9" ry="5" fill="#ff9e8a" opacity="0.58"/><path d="M64 85 Q75 72 86 85" stroke="#141414" stroke-width="5.5" fill="none" stroke-linecap="round"/><path d="M124 85 Q135 72 146 85" stroke="#141414" stroke-width="5.5" fill="none" stroke-linecap="round"/><path d="M97 95 Q105 104 113 95" stroke="#141414" stroke-width="4.5" fill="none" stroke-linecap="round"/>';
+      } else if (state === 'listening') {
+        face = '<rect x="70" y="70" width="11" height="22" rx="2.5" fill="#141414"/><rect x="129" y="70" width="11" height="22" rx="2.5" fill="#141414"/>';
+        fx = '<path d="M188 64 Q197 74 188 84" stroke="#ff9347" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M196 58 Q208 74 196 90" stroke="#ff6b1a" stroke-width="4" fill="none" stroke-linecap="round"/>';
+      } else if (state === 'thinking') {
+        face = '<rect x="66" y="78" width="17" height="7" rx="3" fill="#141414"/><rect x="127" y="78" width="17" height="7" rx="3" fill="#141414"/>';
+        fx = '<circle cx="88" cy="18" r="4.5" fill="#ff6b1a"/><circle cx="106" cy="18" r="4.5" fill="#ff8a47"/><circle cx="124" cy="18" r="4.5" fill="#ffa05c"/>';
+      } else if (state === 'talking') {
+        face = '<ellipse cx="62" cy="95" rx="9" ry="5" fill="#ff9e8a" opacity="0.58"/><ellipse cx="148" cy="95" rx="9" ry="5" fill="#ff9e8a" opacity="0.58"/><rect x="70" y="68" width="11" height="19" rx="2.5" fill="#141414"/><rect x="129" y="68" width="11" height="19" rx="2.5" fill="#141414"/><rect class="talk-mouth" x="95" y="95" width="20" height="12" rx="6" fill="#141414"/>';
+      } else if (state === 'alert') {
+        face = '<rect x="69" y="67" width="13" height="26" rx="2.5" fill="#141414"/><rect x="128" y="67" width="13" height="26" rx="2.5" fill="#141414"/>';
+        fx = '<rect x="102" y="6" width="8" height="17" rx="3" fill="#ff6b1a"/><circle cx="106" cy="30" r="4.2" fill="#ff6b1a"/>';
+      } else if (state === 'sleep') {
+        face = '<rect x="66" y="80" width="18" height="5.5" rx="2.5" fill="#141414"/><rect x="126" y="80" width="18" height="5.5" rx="2.5" fill="#141414"/>';
+        fx = '<text x="136" y="24" fill="#ff8a47" font-size="18" font-weight="800">zZz</text>';
+      } else if (state === 'love') {
+        face = '<ellipse cx="62" cy="96" rx="9" ry="5" fill="#ff9e8a" opacity="0.62"/><ellipse cx="148" cy="96" rx="9" ry="5" fill="#ff9e8a" opacity="0.62"/><path d="M76 90 L64 78 A7 7 0 0 1 76 72 A7 7 0 0 1 88 78 Z" fill="#141414"/><path d="M134 90 L122 78 A7 7 0 0 1 134 72 A7 7 0 0 1 146 78 Z" fill="#141414"/>';
+      } else if (state === 'wave') {
+        face = '<ellipse cx="62" cy="95" rx="9" ry="5" fill="#ff9e8a" opacity="0.58"/><ellipse cx="148" cy="95" rx="9" ry="5" fill="#ff9e8a" opacity="0.58"/><rect x="70" y="70" width="11" height="22" rx="2.5" fill="#141414"/><rect x="129" y="70" width="11" height="22" rx="2.5" fill="#141414"/>';
+        leftArmGroup.classList.add('wave-arm');
+      }
+
+      if (isCharging && state !== 'alert') {
+        fx += '<polygon points="100,8 92,22 100,22 96,34 108,18 100,18" fill="#ffd447"/>';
+      }
+
+      faceGroup.innerHTML = face;
+      fxGroup.innerHTML = fx;
+    }
+
+    function setState(id, temporaryMs = 0) {
+      currentState = id;
+      mascotWrap.className = 'mascot-wrap state-' + id;
+      const meta = STATES.find(s => s.id === id) || STATES[0];
+      stateBadge.textContent = isCharging ? '⚡ 충전 중 · ' + meta.label : meta.badge;
+      renderFace(id);
+
+      document.querySelectorAll('#exprPills .pill').forEach(p => {
+        p.classList.toggle('active', p.dataset.state === id);
+      });
+
+      clearTimeout(resetTimer);
+      if (temporaryMs > 0) {
+        resetTimer = setTimeout(() => setState('idle'), temporaryMs);
+      }
+    }
+
+    function toggleCleanMode() {
+      document.body.classList.toggle('clean-mode');
+    }
+
+    function renderPills() {
+      const box = document.getElementById('exprPills');
+      box.innerHTML = STATES.map(s =>
+        `<button class="pill ${s.id === currentState ? 'active' : ''}" data-state="${s.id}" onclick="beep(560,0.04);setState('${s.id}')">${s.label}</button>`
+      ).join('');
+    }
+
+    function setOutfit(name) {
+      currentOutfit = name;
+      localStorage.setItem('claude_pet_outfit', name);
+      document.querySelectorAll('#outfitPills .pill').forEach(p => {
+        p.classList.toggle('active', p.dataset.outfit === name);
+      });
+
+      if (name === 'santa') {
+        outfitFront.innerHTML = '<polygon points="74,38 104,10 124,38" fill="#e63946"/><rect x="70" y="34" width="58" height="9" rx="4" fill="#ffffff"/><circle cx="104" cy="10" r="6" fill="#ffffff"/>';
+      } else if (name === 'dino') {
+        outfitFront.innerHTML = '<polygon points="56,36 66,18 76,36" fill="#4cc964"/><polygon points="84,36 94,16 104,36" fill="#4cc964"/><polygon points="112,36 122,18 132,36" fill="#4cc964"/>';
+      } else {
+        outfitFront.innerHTML = '';
+      }
+      beep(660, 0.05);
+    }
+
+    function triggerTumble() {
+      beep(420, 0.08);
+      vx = (Math.random() > 0.5 ? 1 : -1) * (6 + Math.random() * 4);
+      vy = -8 - Math.random() * 3;
+      vrot = (Math.random() > 0.5 ? 1 : -1) * 18;
+      hasPhysics = true;
+      setState('alert', 1600);
+      showSpeech('으악! 데굴데굴 굴러가요 🌀', 2000);
+    }
+
+    function toggleCharge() {
+      isCharging = !isCharging;
+      document.getElementById('chargeBtn').classList.toggle('on', isCharging);
+      document.getElementById('batteryText').textContent = isCharging ? '⚡ 충전 중' : '🔋 배터리 대기';
+      beep(isCharging ? 740 : 440, 0.06);
+      setState(isCharging ? 'happy' : 'idle', isCharging ? 2000 : 0);
+      if (isCharging) showSpeech('충전 시작! 에너지 채우는 중 ⚡', 2000);
+    }
+
+    function simulateTalk() {
+      beep(500, 0.05);
+      setState('listening');
+      showSpeech('듣고 있어요! 말씀하세요 🎙️', 1800);
+      setTimeout(() => {
+        beep(680, 0.06);
+        setState('thinking');
+        showSpeech('미니PC 클로드에게 물어보는 중...', 1500);
+        setTimeout(() => {
+          beep(780, 0.06);
+          setState('talking', 2600);
+          showSpeech('확인했어요! 오늘 일정은 비어 있고 맑아요 ☀️', 2600);
+        }, 1400);
+      }, 1500);
+    }
+
+    let motionBound = false;
+    let sensorReceived = false;
+    let lastShake = 0;
+    let prevAcc = { x: 0, y: 0, z: 0 };
+
+    function enableMotion() {
+      const startCheck = () => {
+        bindMotion();
+        if (sensorReceived) {
+          showSpeech('자이로·흔들기 센서 작동 중! 폰을 기울여 보세요 📱', 2200);
+        } else {
+          showSpeech('센서 연결 중... 폰을 흔들거나 기울여 보세요 📱', 2000);
+          setTimeout(() => {
+            if (!sensorReceived) {
+              showSpeech('이 앱 웹뷰에서는 자이로 센서가 제한될 수 있어요 😅 (흔들기 버튼 사용 가능!)', 3200);
+            }
+          }, 1600);
+        }
+      };
+
+      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+        DeviceMotionEvent.requestPermission().then(res => {
+          if (res === 'granted') startCheck();
+          else showSpeech('센서 권한이 거부되었어요 😅', 2000);
+        }).catch(() => startCheck());
+      } else {
+        startCheck();
+      }
+    }
+
+    function bindMotion() {
+      if (motionBound) return;
+      motionBound = true;
+
+      window.addEventListener('deviceorientation', (e) => {
+        if (e.gamma === null && e.beta === null) return;
+        sensorReceived = true;
+        const gamma = Math.max(-45, Math.min(45, e.gamma || 0));
+        const beta = Math.max(-45, Math.min(45, (e.beta || 45) - 45));
+        gyroAx = (gamma / 45) * 0.45;
+        gyroAy = (beta / 45) * 0.35;
+      });
+
+      window.addEventListener('devicemotion', (e) => {
+        const a = e.accelerationIncludingGravity || e.acceleration;
+        if (!a) return;
+        sensorReceived = true;
+        const x = a.x || 0, y = a.y || 0, z = a.z || 0;
+        const delta = Math.abs(x - prevAcc.x) + Math.abs(y - prevAcc.y) + Math.abs(z - prevAcc.z);
+        const mag = Math.abs(x) + Math.abs(y) + Math.abs(z);
+        prevAcc = { x, y, z };
+        if ((delta > 15 || mag > 22) && Date.now() - lastShake > 1600) {
+          lastShake = Date.now();
+          triggerTumble();
+        }
+      });
+    }
+
+    function toggleSound() {
+      soundOn = !soundOn;
+      localStorage.setItem('claude_pet_sound', soundOn ? 'on' : 'off');
+      document.getElementById('soundStatus').textContent = soundOn ? '소리 켜짐' : '무음';
+      document.getElementById('soundBtn').classList.toggle('on', soundOn);
+      if (soundOn) beep(620, 0.05);
+    }
+
+    function saveMemo() {
+      const val = document.getElementById('memoInput').value.trim();
+      localStorage.setItem('claude_pet_memo', val);
+      applyMemo(val);
+      beep(660, 0.05);
+    }
+
+    function clearMemo() {
+      document.getElementById('memoInput').value = '';
+      localStorage.removeItem('claude_pet_memo');
+      applyMemo('');
+    }
+
+    function applyMemo(val) {
+      const pin = document.getElementById('memoPin');
+      if (val) {
+        pin.textContent = '📌 ' + val;
+        pin.classList.remove('hidden');
+      } else {
+        pin.classList.add('hidden');
+      }
+    }
+
+    function toggleGame(open) {
+      document.getElementById('gameOverlay').classList.toggle('active', open);
+      document.getElementById('bestStreak').textContent = bestStreak;
+      beep(open ? 640 : 420, 0.05);
+    }
+
+    function playRps(pick) {
+      const choices = ['✌️', '✊', '✋'];
+      const bot = choices[Math.floor(Math.random() * 3)];
+      let msg = '';
+      if (pick === bot) {
+        msg = `나: ${pick} vs 클로드: ${bot} → 비겼어요!`;
+      } else if ((pick === '✌️' && bot === '✋') || (pick === '✊' && bot === '✌️') || (pick === '✋' && bot === '✊')) {
+        streak += 1;
+        if (streak > bestStreak) {
+          bestStreak = streak;
+          localStorage.setItem('claude_pet_best', String(bestStreak));
+        }
+        msg = `나: ${pick} vs 클로드: ${bot} → 이겼어요! (${streak}연승)`;
+        beep(820, 0.07);
+      } else {
+        streak = 0;
+        msg = `나: ${pick} vs 클로드: ${bot} → 클로드 승!`;
+        beep(320, 0.08);
+      }
+      document.getElementById('gameResult').innerHTML = `${msg}<br><small style="color:#9a9aa3;">최고 연승: ${bestStreak}</small>`;
+    }
+
+    // Physics + drag & fling (calm when untouched)
+    const stageEl = document.querySelector('.stage');
+    let px = 0, py = 0, vx = 0, vy = 0, rot = 0, vrot = 0, hasPhysics = false;
+    let gyroAx = 0, gyroAy = 0;
+    let dragging = false, dragMoved = false;
+    let dragOffset = { x: 0, y: 0 }, lastPtr = { x: 0, y: 0, t: 0 };
+
+    mascotWrap.addEventListener('pointerdown', (e) => {
+      dragging = true;
+      dragMoved = false;
+      hasPhysics = true;
+      mascotWrap.setPointerCapture(e.pointerId);
+      dragOffset = { x: e.clientX - px, y: e.clientY - py };
+      lastPtr = { x: e.clientX, y: e.clientY, t: performance.now() };
+      vx = 0; vy = 0; vrot = 0;
+    });
+
+    mascotWrap.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const nx = e.clientX - dragOffset.x;
+      const ny = e.clientY - dragOffset.y;
+      if (Math.hypot(nx - px, ny - py) > 5) dragMoved = true;
+      const now = performance.now();
+      const dt = Math.max(12, now - lastPtr.t);
+      vx = ((e.clientX - lastPtr.x) / dt) * 16;
+      vy = ((e.clientY - lastPtr.y) / dt) * 16;
+      px = nx; py = ny;
+      lastPtr = { x: e.clientX, y: e.clientY, t: now };
+    });
+
+    const endDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      if (dragMoved) {
+        vrot = Math.max(-18, Math.min(18, vx * 1.4));
+        if (Math.hypot(vx, vy) > 4) beep(520, 0.05);
+      } else {
+        const reacts = ['happy', 'love', 'wave'];
+        const next = reacts[Math.floor(Math.random() * reacts.length)];
+        const line = LINES[Math.floor(Math.random() * LINES.length)];
+        beep(680, 0.05);
+        setState(next, 2800);
+        showSpeech(line, 2600);
+        vy = -4.2;
+      }
+    };
+    mascotWrap.addEventListener('pointerup', endDrag);
+    mascotWrap.addEventListener('pointercancel', endDrag);
+
+    function physicsLoop(now) {
+      const sw = stageEl ? stageEl.clientWidth : 320;
+      const sh = stageEl ? stageEl.clientHeight : 280;
+      const mw = mascotWrap.clientWidth || 160;
+      const mh = mascotWrap.clientHeight || 140;
+      const maxX = Math.max(36, (sw - mw) * 0.5 - 8);
+      const maxY = Math.max(24, (sh - mh) * 0.5 - 12);
+
+      if (!dragging) {
+        const isMoving = Math.abs(vx) > 0.08 || Math.abs(vy) > 0.08 || Math.abs(vrot) > 0.2 || (hasPhysics && py < maxY - 1);
+
+        if (sensorReceived) {
+          vx += gyroAx;
+          vy += gyroAy;
+        } else if (isMoving) {
+          vy += 0.3;
+        }
+
+        if (isMoving || sensorReceived) {
+          px += vx;
+          py += vy;
+          vx *= 0.985;
+          vy *= 0.985;
+
+          // Wall collisions
+          if (px > maxX) { px = maxX; vx = -Math.abs(vx) * 0.72; vrot *= -0.7; }
+          if (px < -maxX) { px = -maxX; vx = Math.abs(vx) * 0.72; vrot *= -0.7; }
+          if (py > maxY) {
+            py = maxY;
+            if (Math.abs(vy) > 1.8) vy = -Math.abs(vy) * 0.52;
+            else vy = 0;
+            vx *= 0.9;
+          }
+          if (py < -maxY) { py = -maxY; vy = Math.abs(vy) * 0.7; }
+        }
+
+        // Rotation: spin from velocity, settle back upright when still
+        if (Math.abs(vrot) > 0.35) {
+          rot += vrot;
+          vrot *= 0.95;
+        } else {
+          rot += (0 - rot) * 0.14;
+        }
+      }
+
+      mascotWrap.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) rotate(${rot.toFixed(1)}deg)`;
+      const eyeX = Math.max(-6, Math.min(6, vx * 1.3));
+      const eyeY = Math.max(-4, Math.min(4, vy * 0.6));
+      faceGroup.style.transform = `translate(${eyeX.toFixed(1)}px, ${eyeY.toFixed(1)}px)`;
+
+      requestAnimationFrame(physicsLoop);
+    }
+    requestAnimationFrame(physicsLoop);
+
+    // Battery API (when supported on Android Chrome)
+    if (navigator.getBattery) {
+      navigator.getBattery().then(b => {
+        const syncBat = () => {
+          document.getElementById('batteryText').textContent = `${b.charging ? '⚡' : '🔋'} ${Math.round(b.level * 100)}%`;
+          if (b.charging !== isCharging) {
+            isCharging = b.charging;
+            document.getElementById('chargeBtn').classList.toggle('on', isCharging);
+            renderFace(currentState);
+          }
+        };
+        syncBat();
+        b.addEventListener('chargingchange', syncBat);
+        b.addEventListener('levelchange', syncBat);
+      }).catch(() => {});
+    }
+
+    // Init
+    renderPills();
+    setOutfit(currentOutfit);
+    setState('idle');
+    if (typeof DeviceMotionEvent === 'undefined' || typeof DeviceMotionEvent.requestPermission !== 'function') {
+      bindMotion();
+    }
+    const savedMemo = localStorage.getItem('claude_pet_memo') || '';
+    document.getElementById('memoInput').value = savedMemo;
+    applyMemo(savedMemo);
+    document.getElementById('soundStatus').textContent = soundOn ? '소리 켜짐' : '무음';
+    document.getElementById('soundBtn').classList.toggle('on', soundOn);
+  </script>
+</body>
+</html>
