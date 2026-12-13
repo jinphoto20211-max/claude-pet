@@ -2,6 +2,7 @@ package com.rodywake
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
@@ -13,10 +14,14 @@ class RodyAccessibilityService : AccessibilityService() {
         @Volatile var active = false
         @Volatile var deadline = 0L
         @Volatile var callClickCount = 0
+        @Volatile var monitoringCallEnd = false
+        @Volatile var callConfirmed = false
 
         fun triggerAutoCallAndMaximize() {
             active = true
             callClickCount = 0
+            monitoringCallEnd = true
+            callConfirmed = false
             deadline = System.currentTimeMillis() + 18000L
             // Muse 앱 로딩에 1.8~2초 걸리므로 첫 체크는 1.8초 뒤에 실행
             instance?.scheduleCheck(1800L)
@@ -25,6 +30,8 @@ class RodyAccessibilityService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val checkRunnable = Runnable { processWindow() }
+    private val callEndRunnable = Runnable { checkCallEnded() }
+    private var callEndMissingCount = 0
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -32,13 +39,16 @@ class RodyAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (!active) return
-        if (System.currentTimeMillis() > deadline) {
-            active = false
+        if (active) {
+            if (System.currentTimeMillis() > deadline) {
+                active = false
+            } else if (event?.packageName?.toString() == "com.facebook.aura") {
+                scheduleCheck(400L)
+            }
             return
         }
-        if (event?.packageName?.toString() == "com.facebook.aura") {
-            scheduleCheck(400L)
+        if (monitoringCallEnd && callConfirmed && event?.packageName?.toString() == "com.facebook.aura") {
+            scheduleCallEndCheck(700L)
         }
     }
 
@@ -47,10 +57,20 @@ class RodyAccessibilityService : AccessibilityService() {
         handler.postDelayed(checkRunnable, delayMs)
     }
 
+    private fun scheduleCallEndCheck(delayMs: Long) {
+        handler.removeCallbacks(callEndRunnable)
+        handler.postDelayed(callEndRunnable, delayMs)
+    }
+
     private fun processWindow() {
         if (!active) return
         if (System.currentTimeMillis() > deadline) {
             active = false
+            if (callConfirmed && monitoringCallEnd) {
+                scheduleCallEndCheck(1200L)
+            } else {
+                monitoringCallEnd = false
+            }
             sendStatus("자동 터치 시간 초과 (버튼 못 찾음)")
             return
         }
@@ -72,7 +92,10 @@ class RodyAccessibilityService : AccessibilityService() {
         if (maxNode != null) {
             maxNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             active = false
+            callConfirmed = true
+            callEndMissingCount = 0
             sendStatus("✅ 통화 + 최대화 완료!")
+            if (monitoringCallEnd) scheduleCallEndCheck(1500L)
             return
         }
 
@@ -97,11 +120,69 @@ class RodyAccessibilityService : AccessibilityService() {
             exclude = emptyList()
         )
         if (inCallNode != null) {
+            callConfirmed = true
             scheduleCheck(500L)
             return
         }
 
         scheduleCheck(600L)
+    }
+
+    private fun checkCallEnded() {
+        if (!monitoringCallEnd || !callConfirmed) return
+        val root = rootInActiveWindow
+        if (root == null || root.packageName?.toString() != "com.facebook.aura") {
+            monitoringCallEnd = false
+            callConfirmed = false
+            return
+        }
+
+        val nodes = collectClickableNodes(root)
+        val inCallNode = findMatchingNode(
+            nodes,
+            include = listOf("end call", "end_call", "hang up", "hangup", "통화 종료", "전화 끊기", "끊기"),
+            exclude = emptyList()
+        )
+        val maxNode = findMatchingNode(
+            nodes,
+            include = listOf("expand", "maximize", "fullscreen", "enlarge", "최대화", "전체화면", "확대", "크게"),
+            exclude = listOf("minimize", "collapse", "shrink", "축소", "최소화")
+        )
+        if (inCallNode != null || maxNode != null) {
+            callEndMissingCount = 0
+            scheduleCallEndCheck(1200L)
+            return
+        }
+
+        val callNode = findMatchingNode(
+            nodes,
+            include = listOf("call", "전화", "통화"),
+            exclude = listOf("end", "hang", "mute", "mic", "dictat", "input", "record", "종료", "끊기", "음소거", "마이크", "입력", "녹음")
+        )
+        callEndMissingCount++
+        if (callNode != null || callEndMissingCount >= 2) {
+            monitoringCallEnd = false
+            callConfirmed = false
+            returnToPetScreen()
+            return
+        }
+
+        scheduleCallEndCheck(800L)
+    }
+
+    private fun returnToPetScreen() {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://jinphoto20211-max.github.io/claude-pet/?v=58"))
+            intent.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+            startActivity(intent)
+            sendStatus("🐾 통화 종료 → 펫 화면 복귀!")
+        } catch (e: Exception) {
+            sendStatus("펫 화면 복귀 실패: ${e.message}")
+        }
     }
 
     private fun collectClickableNodes(node: AccessibilityNodeInfo): List<AccessibilityNodeInfo> {
@@ -140,6 +221,7 @@ class RodyAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(checkRunnable)
+        handler.removeCallbacks(callEndRunnable)
         instance = null
         super.onDestroy()
     }
