@@ -526,7 +526,7 @@
 
   <div class="controls">
     <div class="card">
-      <div class="card-title"><span>화면 스타일 · v2.8</span></div>
+      <div class="card-title"><span>화면 스타일 · v2.9</span></div>
       <div class="pill-grid" id="viewPills">
         <button class="pill active" data-view="figure" onclick="setViewMode('figure')">🧡 3D 피규어</button>
         <button class="pill" data-view="face" onclick="setViewMode('face')">🖥️ 꽉 찬 얼굴</button>
@@ -1180,7 +1180,23 @@
       }).catch(() => {});
     }
 
+    // Screen Wake Lock (keeps screen awake while open)
+    let wakeLockObj = null;
+    async function requestWakeLock() {
+      if (!('wakeLock' in navigator)) return;
+      try {
+        wakeLockObj = await navigator.wakeLock.request('screen');
+      } catch (e) {}
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') requestWakeLock();
+    });
+    document.addEventListener('pointerdown', () => {
+      if (!wakeLockObj) requestWakeLock();
+    }, { once: true });
+
     // Init
+    requestWakeLock();
     const savedView = localStorage.getItem('claude_pet_view') || 'figure';
     const savedState = localStorage.getItem('claude_pet_state') || 'idle';
     setViewMode(savedView);
