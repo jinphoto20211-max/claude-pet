@@ -526,7 +526,7 @@
 
   <div class="controls">
     <div class="card">
-      <div class="card-title"><span>화면 스타일 · v2.9</span></div>
+      <div class="card-title"><span>화면 스타일 · v3.0</span></div>
       <div class="pill-grid" id="viewPills">
         <button class="pill active" data-view="figure" onclick="setViewMode('figure')">🧡 3D 피규어</button>
         <button class="pill" data-view="face" onclick="setViewMode('face')">🖥️ 꽉 찬 얼굴</button>
@@ -568,6 +568,23 @@
         <button class="pill" data-outfit="santa" onclick="setOutfit('santa')">🎄 산타 모자</button>
         <button class="pill" data-outfit="dino" onclick="setOutfit('dino')">🦕 공룡 뿔</button>
       </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>🖥️ 미니PC 클로드 연결 (Tailnet :9443)</span></div>
+      <div class="memo-row" style="margin-bottom:8px;">
+        <input class="memo-input" type="password" id="bridgeTokenInput" placeholder="C:\minipc\secrets\pet-bridge-token.txt" />
+        <button class="memo-save" onclick="saveBridgeToken()">저장</button>
+      </div>
+      <div class="action-row" style="grid-template-columns: 1fr 1fr; margin-bottom:8px;">
+        <button class="action-btn" onclick="checkMiniPcStatus()">📡 연결 확인</button>
+        <button class="action-btn" onclick="simulateTalk()">🎙️ 말 걸기</button>
+      </div>
+      <div class="memo-row">
+        <input class="memo-input" type="text" id="askTextInput" placeholder="미니PC 클로드에게 직접 질문..." onkeydown="if(event.key==='Enter')askFromInput()" />
+        <button class="memo-save" onclick="askFromInput()">전송</button>
+      </div>
+      <div id="bridgeStatusText" style="margin-top:8px;font-size:11px;color:#b8b8c2;line-height:1.4;">토큰 미입력 (플립5에 Tailscale 켜짐 필수)</div>
     </div>
 
     <div class="card">
@@ -800,20 +817,134 @@
       if (isCharging) showSpeech('충전 시작! 에너지 채우는 중 ⚡', 2000);
     }
 
+    const PET_BRIDGE_URL = 'https://hlsi10.tail08fb07.ts.net:9443';
+
+    function getBridgeToken() {
+      return (localStorage.getItem('claude_pet_bridge_token') || '').trim();
+    }
+
+    function saveBridgeToken() {
+      const val = document.getElementById('bridgeTokenInput').value.trim();
+      if (val) {
+        localStorage.setItem('claude_pet_bridge_token', val);
+        document.getElementById('bridgeStatusText').textContent = '✅ 토큰 저장됨 · 연결 확인을 눌러보세요!';
+        beep(720, 0.05);
+      } else {
+        localStorage.removeItem('claude_pet_bridge_token');
+        document.getElementById('bridgeStatusText').textContent = '토큰 삭제됨';
+      }
+    }
+
+    async function checkMiniPcStatus() {
+      const tok = getBridgeToken();
+      const st = document.getElementById('bridgeStatusText');
+      if (!tok) {
+        st.textContent = '⚠️ 먼저 C:\\minipc\\secrets\\pet-bridge-token.txt 값을 저장해 주세요.';
+        return;
+      }
+      st.textContent = '📡 미니PC 연결 확인 중...';
+      try {
+        const res = await fetch(PET_BRIDGE_URL + '/pet/status', {
+          headers: { 'Authorization': 'Bearer ' + tok }
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        const ram = data.freeRamGb || data.ramFree || '?';
+        const unread = data.unreadCount ?? data.unread ?? 0;
+        st.textContent = `✅ 미니PC 연결됨! (안 읽은 편지 ${unread}통 · 여유 RAM ${ram})`;
+        setState('happy', 1800);
+        showSpeech('집 미니PC 클로드랑 연결됐어요! 🧡', 2200);
+        beep(780, 0.06);
+      } catch (e) {
+        st.textContent = '❌ 연결 실패: 플립5 Tailscale 켜짐·토큰·미니PC 상태를 확인해 주세요 (' + e.message + ')';
+      }
+    }
+
+    function speakKorean(text) {
+      if (!soundOn || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'ko-KR';
+        u.rate = 1.05;
+        window.speechSynthesis.speak(u);
+      } catch (e) {}
+    }
+
+    async function askMiniPc(text) {
+      const tok = getBridgeToken();
+      const st = document.getElementById('bridgeStatusText');
+      if (!tok) {
+        showSpeech('⚙에서 펫 브리지 토큰을 먼저 넣어주세요!', 2500);
+        return;
+      }
+      setState('thinking');
+      showSpeech('미니PC 클로드가 생각 중...', 10000);
+      try {
+        const res = await fetch(PET_BRIDGE_URL + '/pet/ask', {
+          method: 'POST',
+          headers: {
+            'Authorization': 'Bearer ' + tok,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ text })
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        const reply = data.reply || '응답을 받았어요!';
+        const duration = Math.min(8000, Math.max(2600, reply.length * 110));
+        setState('talking', duration);
+        showSpeech(reply, duration);
+        speakKorean(reply);
+        if (st) st.textContent = data.forwarded ? '📬 로디(플립5)에게도 전달됨' : '✅ 답변 완료';
+        beep(780, 0.06);
+      } catch (e) {
+        setState('alert', 2200);
+        showSpeech('미니PC 연결 오류: ' + e.message, 2800);
+        if (st) st.textContent = '❌ 전송 실패 (' + e.message + ')';
+      }
+    }
+
+    function askFromInput() {
+      const inp = document.getElementById('askTextInput');
+      const txt = inp.value.trim();
+      if (!txt) return;
+      inp.value = '';
+      askMiniPc(txt);
+    }
+
     function simulateTalk() {
-      beep(500, 0.05);
+      const tok = getBridgeToken();
+      if (!tok) {
+        beep(500, 0.05);
+        setState('listening');
+        showSpeech('⚙에서 펫 브리지 토큰을 넣으면 진짜 클로드가 답해요!', 2600);
+        setTimeout(() => setState(localStorage.getItem('claude_pet_state') || 'idle'), 2600);
+        return;
+      }
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        document.body.classList.remove('clean-mode');
+        setTimeout(() => document.getElementById('askTextInput').focus(), 100);
+        showSpeech('음성 인식이 안 돼서 텍스트 입력창을 열었어요 ⌨️', 2200);
+        return;
+      }
+      const rec = new SR();
+      rec.lang = 'ko-KR';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      beep(620, 0.06);
       setState('listening');
-      showSpeech('듣고 있어요! 말씀하세요 🎙️', 1800);
-      setTimeout(() => {
-        beep(680, 0.06);
-        setState('thinking');
-        showSpeech('미니PC 클로드에게 물어보는 중...', 1500);
-        setTimeout(() => {
-          beep(780, 0.06);
-          setState('talking', 2600);
-          showSpeech('확인했어요! 오늘 일정은 비어 있고 맑아요 ☀️', 2600);
-        }, 1400);
-      }, 1500);
+      showSpeech('듣고 있어요! 말씀하세요 🎙️', 6000);
+      rec.onresult = (ev) => {
+        const transcript = ev.results[0][0].transcript;
+        if (transcript) askMiniPc(transcript);
+      };
+      rec.onerror = () => {
+        setState(localStorage.getItem('claude_pet_state') || 'idle');
+        showSpeech('잘 안 들렸어요 😅 다시 눌러서 말씀해 주세요!', 2200);
+      };
+      rec.start();
     }
 
     let motionBound = false;
@@ -1212,6 +1343,11 @@
     const savedMemo = localStorage.getItem('claude_pet_memo') || '';
     document.getElementById('memoInput').value = savedMemo;
     applyMemo(savedMemo);
+    const savedBridgeTok = getBridgeToken();
+    if (savedBridgeTok) {
+      document.getElementById('bridgeTokenInput').value = savedBridgeTok;
+      document.getElementById('bridgeStatusText').textContent = '✅ 토큰 저장됨 · 연결 확인을 눌러보세요!';
+    }
     document.getElementById('soundStatus').textContent = soundOn ? '소리 켜짐' : '무음';
     document.getElementById('soundBtn').classList.toggle('on', soundOn);
   </script>
