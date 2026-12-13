@@ -31,7 +31,7 @@ class RodyAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private val checkRunnable = Runnable { processWindow() }
     private val callEndRunnable = Runnable { checkCallEnded() }
-    private var callEndMissingCount = 0
+    private var chatReturnCount = 0
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -93,9 +93,9 @@ class RodyAccessibilityService : AccessibilityService() {
             maxNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             active = false
             callConfirmed = true
-            callEndMissingCount = 0
+            chatReturnCount = 0
             sendStatus("✅ 통화 + 최대화 완료!")
-            if (monitoringCallEnd) scheduleCallEndCheck(1500L)
+            if (monitoringCallEnd) scheduleCallEndCheck(2000L)
             return
         }
 
@@ -149,25 +149,41 @@ class RodyAccessibilityService : AccessibilityService() {
             exclude = listOf("minimize", "collapse", "shrink", "축소", "최소화")
         )
         if (inCallNode != null || maxNode != null) {
-            callEndMissingCount = 0
+            chatReturnCount = 0
             scheduleCallEndCheck(1200L)
             return
         }
 
+        // 통화 중일 때는 절대 추측으로 넘기지 않고, 실제 채팅 화면(통화 버튼 또는 메시지 입력창)이 다시 나타났을 때만 복귀!
         val callNode = findMatchingNode(
             nodes,
             include = listOf("call", "전화", "통화"),
             exclude = listOf("end", "hang", "mute", "mic", "dictat", "input", "record", "종료", "끊기", "음소거", "마이크", "입력", "녹음")
         )
-        callEndMissingCount++
-        if (callNode != null || callEndMissingCount >= 2) {
-            monitoringCallEnd = false
-            callConfirmed = false
-            returnToPetScreen()
+        val hasChatInput = hasEditText(root)
+        if (callNode != null || hasChatInput) {
+            chatReturnCount++
+            if (chatReturnCount >= 2) {
+                monitoringCallEnd = false
+                callConfirmed = false
+                returnToPetScreen()
+                return
+            }
+            scheduleCallEndCheck(800L)
             return
         }
 
-        scheduleCallEndCheck(800L)
+        chatReturnCount = 0
+        scheduleCallEndCheck(1200L)
+    }
+
+    private fun hasEditText(node: AccessibilityNodeInfo): Boolean {
+        if (node.className?.toString() == "android.widget.EditText") return true
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            if (hasEditText(child)) return true
+        }
+        return false
     }
 
     private fun returnToPetScreen() {
