@@ -500,7 +500,8 @@
 
     <div class="mascot-wrap state-idle" id="mascotWrap" aria-label="뮤즈 펫">
       <div class="muse-sprite-wrap" id="museCharacter">
-        <img class="muse-sprite-img" id="museSpriteImg" src="muse-cream.png" alt="뮤즈" />
+        <video class="muse-sprite-img" id="museSpriteVideo" src="muse-cream.mp4" poster="muse-cream.png" autoplay loop muted playsinline></video>
+        <img class="muse-sprite-img" id="museSpriteImg" src="muse-cream.png" alt="뮤즈" style="display:none" />
       </div>
       <svg id="claudeSvg" style="display:none" viewBox="14 14 192 148" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
         <defs>
@@ -823,12 +824,14 @@
     }
 
     function renderMuseFace(state) {
+      const vid = document.getElementById('museSpriteVideo');
       const img = document.getElementById('museSpriteImg');
-      if (!img) return;
+      const el = (vid && vid.style.display !== 'none') ? vid : img;
+      if (!el) return;
       if (state === 'happy' || state === 'love' || state === 'wave') {
-        img.classList.remove('muse-poke');
-        void img.offsetWidth;
-        img.classList.add('muse-poke');
+        el.classList.remove('muse-poke');
+        void el.offsetWidth;
+        el.classList.add('muse-poke');
       }
     }
 
@@ -847,8 +850,15 @@
     function setMuseColor(color) {
       currentMuseColor = color;
       localStorage.setItem('claude_pet_mcolor', color);
+      const vid = document.getElementById('museSpriteVideo');
       const img = document.getElementById('museSpriteImg');
-      if (img) {
+      if (color === 'cream' && vid && img) {
+        vid.style.display = '';
+        img.style.display = 'none';
+        vid.play().catch(() => {});
+      } else if (img && vid) {
+        vid.style.display = 'none';
+        img.style.display = '';
         const srcMap = { cream: 'muse-cream.png', pink: 'muse-pink.png', santa: 'muse-santa.png' };
         img.src = srcMap[color] || 'muse-cream.png';
       }
