@@ -551,7 +551,7 @@
 
   <div class="controls">
     <div class="card">
-      <div class="card-title"><span>화면 스타일 · v4.1</span></div>
+      <div class="card-title"><span>화면 스타일 · v4.2</span></div>
       <div class="pill-grid" id="viewPills">
         <button class="pill active" data-view="figure" onclick="setViewMode('figure')">🧡 3D 피규어</button>
         <button class="pill" data-view="face" onclick="setViewMode('face')">🖥️ 꽉 찬 얼굴</button>
@@ -1050,7 +1050,7 @@
             'Authorization': 'Bearer ' + tok,
             'Content-Type': 'application/json'
           },
-          body: JSON.stringify({ text })
+          body: JSON.stringify({ text, tts: true })
         });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
