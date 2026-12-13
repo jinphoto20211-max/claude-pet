@@ -4,14 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>클로드 펫</title>
-  <meta name="theme-color" content="#000000" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
-  <meta name="apple-mobile-web-app-title" content="클로드 펫" />
-  <link rel="manifest" href="manifest.json" />
-  <link rel="icon" href="icon.svg" type="image/svg+xml" />
-  <link rel="apple-touch-icon" href="icon-192.png" />
   <style>
     :root {
       --bg: #000000;
@@ -297,6 +289,17 @@
     .state-sleep svg { opacity: 0.88; animation: breathe 4.5s ease-in-out infinite; }
     .state-talking svg { animation: bounceHappy 0.45s ease-in-out infinite; }
 
+    @keyframes swayArmL {
+      0%, 100% { transform: rotate(0deg); }
+      50% { transform: rotate(7deg); }
+    }
+    @keyframes swayArmR {
+      0%, 100% { transform: rotate(0deg); }
+      50% { transform: rotate(-7deg); }
+    }
+    .muse-arm-l { transform-box: fill-box; transform-origin: right top; animation: swayArmL 2.8s ease-in-out infinite; }
+    .muse-arm-r { transform-box: fill-box; transform-origin: left top; animation: swayArmR 2.8s ease-in-out infinite; }
+
     .float-icon { animation: floatUp 1.5s ease-in-out infinite; }
     .wave-arm { transform-box: fill-box; transform-origin: right center; animation: waveArm 0.45s ease-in-out infinite; }
 
@@ -475,6 +478,19 @@
             <stop offset="0%" stop-color="#e25008"/>
             <stop offset="100%" stop-color="#b83b02"/>
           </linearGradient>
+          <radialGradient id="museFurGrad" cx="42%" cy="32%" r="65%">
+            <stop id="museFurLight" offset="0%" stop-color="#fffaf3"/>
+            <stop id="museFurMid" offset="65%" stop-color="#f3e5d4"/>
+            <stop id="museFurDark" offset="100%" stop-color="#dcc7ae"/>
+          </radialGradient>
+          <radialGradient id="museFaceGrad" cx="50%" cy="40%" r="58%">
+            <stop offset="0%" stop-color="#fff4ee"/>
+            <stop offset="100%" stop-color="#f7dcd0"/>
+          </radialGradient>
+          <linearGradient id="headsetGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#ff7733"/>
+            <stop offset="100%" stop-color="#e54800"/>
+          </linearGradient>
         </defs>
 
         <!-- Soft ambient & floor glow -->
@@ -487,41 +503,79 @@
         <!-- Outfit (behind/top) -->
         <g id="outfitBack"></g>
 
-        <!-- Left Arm (can wave) -->
-        <g id="leftArmGroup">
-          <polygon points="24,76 35,66 47,66 47,76" fill="url(#topGrad)"/>
-          <rect x="24" y="76" width="23" height="21" rx="2" fill="url(#frontGrad)"/>
+        <!-- MUSE CHARACTER (Default) -->
+        <g id="museCharacter">
+          <!-- Left & Right Arms (animated sway) -->
+          <g id="museArmL" class="muse-arm-l">
+            <ellipse cx="62" cy="103" rx="12" ry="22" transform="rotate(20 62 103)" fill="url(#museFurGrad)"/>
+          </g>
+          <g id="museArmR" class="muse-arm-r">
+            <ellipse cx="158" cy="103" rx="12" ry="22" transform="rotate(-20 158 103)" fill="url(#museFurGrad)"/>
+          </g>
+          <!-- Stubby Legs -->
+          <rect x="79" y="122" width="23" height="24" rx="11" fill="url(#museFurGrad)"/>
+          <rect x="118" y="122" width="23" height="24" rx="11" fill="url(#museFurGrad)"/>
+          <!-- Main Fluffy Body & Hood -->
+          <path d="M 110 34 C 141 34, 157 55, 156 96 C 156 125, 140 137, 110 137 C 80 137, 64 125, 64 96 C 63 55, 79 34, 110 34 Z" fill="url(#museFurGrad)"/>
+          <!-- Soft Fluffy Cheek/Head Edge -->
+          <ellipse cx="110" cy="70" rx="34" ry="28" fill="#000000" opacity="0.06"/>
+          <!-- Face Inner Oval -->
+          <rect x="79" y="47" width="62" height="46" rx="22" fill="url(#museFaceGrad)"/>
+          <!-- Muse Scarf/Accessory Layer -->
+          <g id="museBodyOutfit"></g>
+          <!-- Muse Face Expressions -->
+          <g id="museFaceGroup"></g>
+          <!-- Orange Headphones (toggleable) -->
+          <g id="museHeadset">
+            <path d="M 62 68 A 48 45 0 0 1 158 68" fill="none" stroke="url(#headsetGrad)" stroke-width="7.5" stroke-linecap="round"/>
+            <rect x="52" y="54" width="16" height="29" rx="7" fill="url(#headsetGrad)"/>
+            <rect x="65" y="57" width="5" height="23" rx="2.5" fill="#2a1610"/>
+            <rect x="152" y="54" width="16" height="29" rx="7" fill="url(#headsetGrad)"/>
+            <rect x="150" y="57" width="5" height="23" rx="2.5" fill="#2a1610"/>
+            <!-- Tiny Pixel Mark on Left Cup -->
+            <rect x="57" y="63" width="3" height="3" fill="#fff5ee" opacity="0.9"/>
+            <rect x="60" y="66" width="3" height="3" fill="#fff5ee" opacity="0.9"/>
+            <rect x="57" y="69" width="3" height="3" fill="#fff5ee" opacity="0.9"/>
+          </g>
         </g>
 
-        <!-- 4 Stubby Legs (2 pairs with 3D depth) -->
-        <rect x="54" y="118" width="13" height="22" rx="1.5" fill="url(#frontGrad)"/>
-        <polygon points="67,118 73,113 73,135 67,140" fill="url(#sideGrad)"/>
+        <!-- CLAUDE 3D CHARACTER (Optional Theme) -->
+        <g id="claudeCharacter" style="display:none">
+          <!-- Left Arm (can wave) -->
+          <g id="leftArmGroup">
+            <polygon points="24,76 35,66 47,66 47,76" fill="url(#topGrad)"/>
+            <rect x="24" y="76" width="23" height="21" rx="2" fill="url(#frontGrad)"/>
+          </g>
 
-        <rect x="72" y="118" width="13" height="22" rx="1.5" fill="url(#frontGrad)"/>
-        <polygon points="85,118 91,113 91,135 85,140" fill="url(#sideGrad)"/>
+          <!-- 4 Stubby Legs (2 pairs with 3D depth) -->
+          <rect x="54" y="118" width="13" height="22" rx="1.5" fill="url(#frontGrad)"/>
+          <polygon points="67,118 73,113 73,135 67,140" fill="url(#sideGrad)"/>
 
-        <rect x="125" y="118" width="13" height="22" rx="1.5" fill="url(#frontGrad)"/>
-        <polygon points="138,118 144,113 144,135 138,140" fill="url(#sideGrad)"/>
+          <rect x="72" y="118" width="13" height="22" rx="1.5" fill="url(#frontGrad)"/>
+          <polygon points="85,118 91,113 91,135 85,140" fill="url(#sideGrad)"/>
 
-        <rect x="143" y="118" width="13" height="22" rx="1.5" fill="url(#frontGrad)"/>
-        <polygon points="156,118 162,113 162,135 156,140" fill="url(#sideGrad)"/>
+          <rect x="125" y="118" width="13" height="22" rx="1.5" fill="url(#frontGrad)"/>
+          <polygon points="138,118 144,113 144,135 138,140" fill="url(#sideGrad)"/>
 
-        <!-- 3D Top & Right Body -->
-        <polygon points="46,48 63,33 181,33 164,48" fill="url(#topGrad)"/>
-        <polygon points="164,48 181,33 181,105 164,120" fill="url(#sideGrad)"/>
+          <rect x="143" y="118" width="13" height="22" rx="1.5" fill="url(#frontGrad)"/>
+          <polygon points="156,118 162,113 162,135 156,140" fill="url(#sideGrad)"/>
 
-        <!-- Main Body Front -->
-        <rect x="46" y="48" width="118" height="72" rx="3" fill="url(#frontGrad)"/>
-        <!-- Subtle top edge highlight -->
-        <line x1="48" y1="49" x2="163" y2="49" stroke="#ffb47d" stroke-width="1" opacity="0.45"/>
+          <!-- 3D Top & Right Body -->
+          <polygon points="46,48 63,33 181,33 164,48" fill="url(#topGrad)"/>
+          <polygon points="164,48 181,33 181,105 164,120" fill="url(#sideGrad)"/>
 
-        <!-- Right Arm (with 3D depth) -->
-        <polygon points="164,76 175,66 197,66 186,76" fill="url(#topGrad)"/>
-        <polygon points="186,76 197,66 197,87 186,97" fill="url(#sideGrad)"/>
-        <rect x="164" y="76" width="22" height="21" rx="2" fill="url(#frontGrad)"/>
+          <!-- Main Body Front -->
+          <rect x="46" y="48" width="118" height="72" rx="3" fill="url(#frontGrad)"/>
+          <line x1="48" y1="49" x2="163" y2="49" stroke="#ffb47d" stroke-width="1" opacity="0.45"/>
 
-        <!-- Face Group -->
-        <g id="faceGroup"></g>
+          <!-- Right Arm (with 3D depth) -->
+          <polygon points="164,76 175,66 197,66 186,76" fill="url(#topGrad)"/>
+          <polygon points="186,76 197,66 197,87 186,97" fill="url(#sideGrad)"/>
+          <rect x="164" y="76" width="22" height="21" rx="2" fill="url(#frontGrad)"/>
+
+          <!-- Face Group -->
+          <g id="faceGroup"></g>
+        </g>
 
         <!-- Outfit (top hat/dino) -->
         <g id="outfitFront"></g>
@@ -587,11 +641,22 @@
     </div>
 
     <div class="card">
-      <div class="card-title"><span>시즌 꾸미기</span></div>
+      <div class="card-title"><span>캐릭터 & 뮤즈 커스텀</span></div>
+      <div class="pill-grid" id="charThemePills" style="margin-bottom:6px;">
+        <button class="pill" data-theme="muse" onclick="setCharTheme('muse')">🎧 뮤즈 (기본)</button>
+        <button class="pill" data-theme="claude" onclick="setCharTheme('claude')">🧡 클로드 3D</button>
+      </div>
+      <div class="pill-grid" id="museColorPills" style="margin-bottom:6px;">
+        <button class="pill" data-mcolor="cream" onclick="setMuseColor('cream')">🤍 크림</button>
+        <button class="pill" data-mcolor="pink" onclick="setMuseColor('pink')">🩷 핑크 로디</button>
+        <button class="pill" data-mcolor="mint" onclick="setMuseColor('mint')">🩵 민트</button>
+        <button class="pill" data-mcolor="lemon" onclick="setMuseColor('lemon')">💛 레몬</button>
+      </div>
       <div class="pill-grid" id="outfitPills">
         <button class="pill" data-outfit="none" onclick="setOutfit('none')">기본</button>
-        <button class="pill" data-outfit="santa" onclick="setOutfit('santa')">🎄 산타 모자</button>
+        <button class="pill" data-outfit="santa" onclick="setOutfit('santa')">🎅 산타 뮤즈</button>
         <button class="pill" data-outfit="dino" onclick="setOutfit('dino')">🦕 공룡 뿔</button>
+        <button class="pill" id="headsetTogglePill" onclick="toggleHeadset()">🎧 헤드셋</button>
       </div>
     </div>
 
@@ -665,6 +730,9 @@
     let isCharging = false;
     let soundOn = localStorage.getItem('claude_pet_sound') !== 'off';
     let currentOutfit = localStorage.getItem('claude_pet_outfit') || 'none';
+    let currentTheme = localStorage.getItem('claude_pet_theme') || 'muse';
+    let currentMuseColor = localStorage.getItem('claude_pet_mcolor') || 'cream';
+    let headsetOn = localStorage.getItem('claude_pet_headset') !== 'off';
     let streak = 0;
     let bestStreak = Number(localStorage.getItem('claude_pet_best') || '0');
     let resetTimer = null;
@@ -672,6 +740,7 @@
 
     const mascotWrap = document.getElementById('mascotWrap');
     const faceGroup = document.getElementById('faceGroup');
+    const museFaceGroup = document.getElementById('museFaceGroup');
     const fxGroup = document.getElementById('fxGroup');
     const leftArmGroup = document.getElementById('leftArmGroup');
     const outfitFront = document.getElementById('outfitFront');
@@ -735,9 +804,79 @@
         fx += '<polygon points="100,8 92,22 100,22 96,34 108,18 100,18" fill="#ffd447"/>';
       }
 
+      if (currentOutfit === 'santa' && currentTheme === 'muse') {
+        fx += '<text x="34" y="34" font-size="13" opacity="0.85">❄️</text><text x="172" y="42" font-size="11" opacity="0.75">❄️</text>';
+      }
+
       faceGroup.innerHTML = face;
       fxGroup.innerHTML = fx;
+      renderMuseFace(state);
       renderFullFace(state);
+    }
+
+    function renderMuseFace(state) {
+      if (!museFaceGroup) return;
+      const armL = document.getElementById('museArmL');
+      if (armL) armL.classList.toggle('wave-arm', state === 'wave' || state === 'happy');
+      let m = '';
+      if (state === 'happy') {
+        m = '<ellipse cx="92" cy="76" rx="7.5" ry="4.5" fill="#ff9e9e" opacity="0.65"/><ellipse cx="128" cy="76" rx="7.5" ry="4.5" fill="#ff9e9e" opacity="0.65"/><path d="M90 69 Q95 62 100 69" stroke="#18181b" stroke-width="3.2" fill="none" stroke-linecap="round"/><path d="M120 69 Q125 62 130 69" stroke="#18181b" stroke-width="3.2" fill="none" stroke-linecap="round"/><path d="M104 75 Q110 82 116 75" stroke="#18181b" stroke-width="2.8" fill="none" stroke-linecap="round"/>';
+      } else if (state === 'talking') {
+        m = '<ellipse cx="92" cy="76" rx="7.5" ry="4.5" fill="#ff9e9e" opacity="0.6"/><ellipse cx="128" cy="76" rx="7.5" ry="4.5" fill="#ff9e9e" opacity="0.6"/><circle cx="95" cy="67" r="4.8" fill="#141414"/><circle cx="93.5" cy="65.2" r="1.7" fill="#ffffff"/><circle cx="125" cy="67" r="4.8" fill="#141414"/><circle cx="123.5" cy="65.2" r="1.7" fill="#ffffff"/><ellipse class="talk-mouth" cx="110" cy="78" rx="5.5" ry="4.5" fill="#18181b"/>';
+      } else if (state === 'love') {
+        m = '<ellipse cx="92" cy="76" rx="8" ry="4.8" fill="#ff8f9e" opacity="0.72"/><ellipse cx="128" cy="76" rx="8" ry="4.8" fill="#ff8f9e" opacity="0.72"/><path d="M95 72 L89 66 A4 4 0 0 1 95 62 A4 4 0 0 1 101 66 Z" fill="#e63946"/><path d="M125 72 L119 66 A4 4 0 0 1 125 62 A4 4 0 0 1 131 66 Z" fill="#e63946"/><path d="M105 76 Q110 81 115 76" stroke="#18181b" stroke-width="2.6" fill="none" stroke-linecap="round"/>';
+      } else if (state === 'sleep') {
+        m = '<ellipse cx="92" cy="76" rx="7" ry="4" fill="#ff9e9e" opacity="0.45"/><ellipse cx="128" cy="76" rx="7" ry="4" fill="#ff9e9e" opacity="0.45"/><path d="M90 69 Q95 72 100 69" stroke="#18181b" stroke-width="2.8" fill="none" stroke-linecap="round"/><path d="M120 69 Q125 72 130 69" stroke="#18181b" stroke-width="2.8" fill="none" stroke-linecap="round"/><circle cx="110" cy="78" r="2.2" fill="#18181b"/>';
+      } else if (state === 'alert') {
+        m = '<ellipse cx="92" cy="76" rx="7" ry="4" fill="#ff9e9e" opacity="0.55"/><ellipse cx="128" cy="76" rx="7" ry="4" fill="#ff9e9e" opacity="0.55"/><circle cx="95" cy="67" r="5.5" fill="#141414"/><circle cx="93.2" cy="65" r="2" fill="#ffffff"/><circle cx="125" cy="67" r="5.5" fill="#141414"/><circle cx="123.2" cy="65" r="2" fill="#ffffff"/><circle cx="110" cy="78" r="3.2" fill="#18181b"/>';
+      } else {
+        m = '<ellipse cx="92" cy="76" rx="7.5" ry="4.5" fill="#ff9e9e" opacity="0.58"/><ellipse cx="128" cy="76" rx="7.5" ry="4.5" fill="#ff9e9e" opacity="0.58"/><g class="blink-eye"><circle cx="95" cy="67" r="4.8" fill="#141414"/><circle cx="93.5" cy="65.2" r="1.7" fill="#ffffff"/></g><g class="blink-eye"><circle cx="125" cy="67" r="4.8" fill="#141414"/><circle cx="123.5" cy="65.2" r="1.7" fill="#ffffff"/></g><path d="M105 75 Q110 80 115 75" stroke="#18181b" stroke-width="2.6" fill="none" stroke-linecap="round"/>';
+      }
+      museFaceGroup.innerHTML = m;
+    }
+
+    function setCharTheme(theme) {
+      currentTheme = theme;
+      localStorage.setItem('claude_pet_theme', theme);
+      document.getElementById('museCharacter').style.display = theme === 'muse' ? '' : 'none';
+      document.getElementById('claudeCharacter').style.display = theme === 'claude' ? '' : 'none';
+      document.querySelectorAll('#charThemePills .pill').forEach(p => {
+        p.classList.toggle('active', p.dataset.theme === theme);
+      });
+      setOutfit(currentOutfit, true);
+      renderFace(currentState);
+    }
+
+    function setMuseColor(color) {
+      currentMuseColor = color;
+      localStorage.setItem('claude_pet_mcolor', color);
+      const palettes = {
+        cream: ['#fffaf3', '#f3e5d4', '#dcc7ae'],
+        pink:  ['#fff2f6', '#fad4df', '#e8aebf'],
+        mint:  ['#eefcf8', '#c8efe4', '#9ed4c6'],
+        lemon: ['#fffbe8', '#f8eab8', '#e3ce89']
+      };
+      const p = palettes[color] || palettes.cream;
+      document.getElementById('museFurLight').setAttribute('stop-color', p[0]);
+      document.getElementById('museFurMid').setAttribute('stop-color', p[1]);
+      document.getElementById('museFurDark').setAttribute('stop-color', p[2]);
+      document.querySelectorAll('#museColorPills .pill').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.mcolor === color);
+      });
+    }
+
+    function toggleHeadset(silent = false) {
+      headsetOn = !headsetOn;
+      localStorage.setItem('claude_pet_headset', headsetOn ? 'on' : 'off');
+      applyHeadset();
+      if (!silent) beep(640, 0.05);
+    }
+
+    function applyHeadset() {
+      const hs = document.getElementById('museHeadset');
+      if (hs) hs.style.display = headsetOn ? '' : 'none';
+      const pill = document.getElementById('headsetTogglePill');
+      if (pill) pill.classList.toggle('active', headsetOn);
     }
 
     function renderFullFace(state) {
@@ -822,21 +961,30 @@
       ).join('');
     }
 
-    function setOutfit(name) {
+    function setOutfit(name, silent = false) {
       currentOutfit = name;
       localStorage.setItem('claude_pet_outfit', name);
-      document.querySelectorAll('#outfitPills .pill').forEach(p => {
+      document.querySelectorAll('#outfitPills .pill[data-outfit]').forEach(p => {
         p.classList.toggle('active', p.dataset.outfit === name);
       });
 
+      const bodyOutfit = document.getElementById('museBodyOutfit');
       if (name === 'santa') {
-        outfitFront.innerHTML = '<polygon points="74,38 104,10 124,38" fill="#e63946"/><rect x="70" y="34" width="58" height="9" rx="4" fill="#ffffff"/><circle cx="104" cy="10" r="6" fill="#ffffff"/>';
+        if (currentTheme === 'muse') {
+          outfitFront.innerHTML = '<g transform="translate(4, -3) rotate(-8 110 34)"><path d="M84,36 Q110,6 136,36 Z" fill="#e63946"/><path d="M126,16 Q142,18 144,30" stroke="#e63946" stroke-width="9" fill="none" stroke-linecap="round"/><circle cx="146" cy="31" r="6" fill="#ffffff"/><rect x="81" y="32" width="58" height="9" rx="4.5" fill="#ffffff"/></g>';
+          if (bodyOutfit) bodyOutfit.innerHTML = '<path d="M77,95 Q110,104 143,95 L141,105 Q110,113 79,105 Z" fill="#e63946"/><rect x="115" y="100" width="10" height="20" rx="4" fill="#d62828"/><line x1="115" y1="114" x2="125" y2="114" stroke="#ffffff" stroke-width="2.5"/>';
+        } else {
+          outfitFront.innerHTML = '<polygon points="74,38 104,10 124,38" fill="#e63946"/><rect x="70" y="34" width="58" height="9" rx="4" fill="#ffffff"/><circle cx="104" cy="10" r="6" fill="#ffffff"/>';
+          if (bodyOutfit) bodyOutfit.innerHTML = '';
+        }
       } else if (name === 'dino') {
-        outfitFront.innerHTML = '<polygon points="56,36 66,18 76,36" fill="#4cc964"/><polygon points="84,36 94,16 104,36" fill="#4cc964"/><polygon points="112,36 122,18 132,36" fill="#4cc964"/>';
+        outfitFront.innerHTML = '<polygon points="82,36 90,20 98,36" fill="#4cc964"/><polygon points="102,34 110,16 118,34" fill="#4cc964"/><polygon points="122,36 130,20 138,36" fill="#4cc964"/>';
+        if (bodyOutfit) bodyOutfit.innerHTML = '';
       } else {
         outfitFront.innerHTML = '';
+        if (bodyOutfit) bodyOutfit.innerHTML = '';
       }
-      beep(660, 0.05);
+      if (!silent) beep(660, 0.05);
     }
 
     function triggerTumble() {
@@ -1654,6 +1802,9 @@
       eyeCurY += (targetEY - eyeCurY) * 0.16;
       idleTilt += (idleTiltTarget - idleTilt) * 0.08;
       faceGroup.style.transform = `translate(${eyeCurX.toFixed(1)}px, ${eyeCurY.toFixed(1)}px)`;
+      if (museFaceGroup) {
+        museFaceGroup.style.transform = `translate(${(eyeCurX * 0.85).toFixed(1)}px, ${(eyeCurY * 0.75).toFixed(1)}px)`;
+      }
       const fullFaceG = document.getElementById('fullFaceGroup');
       if (fullFaceG) {
         fullFaceG.style.transform = `translate(${(eyeCurX * 1.9).toFixed(1)}px, ${(eyeCurY * 1.8).toFixed(1)}px) rotate(${(gazeTilt * 0.5).toFixed(1)}deg)`;
@@ -1702,7 +1853,10 @@
     const savedState = localStorage.getItem('claude_pet_state') || 'idle';
     setViewMode(savedView);
     renderPills();
-    setOutfit(currentOutfit);
+    setMuseColor(currentMuseColor);
+    applyHeadset();
+    setCharTheme(currentTheme);
+    setOutfit(currentOutfit, true);
     setState(savedState);
     populateKoreanVoices();
     document.querySelectorAll('#wakeSoundPills .pill').forEach(p => {
