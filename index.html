@@ -852,15 +852,20 @@
       localStorage.setItem('claude_pet_mcolor', color);
       const vid = document.getElementById('museSpriteVideo');
       const img = document.getElementById('museSpriteImg');
-      if (color === 'cream' && vid && img) {
+      const vidMap = { cream: 'muse-cream-v2.mp4', pink: 'muse-pink.mp4', santa: 'muse-santa.mp4' };
+      const posterMap = { cream: 'muse-cream.png', pink: 'muse-pink.png', santa: 'muse-santa.png' };
+      if (vid && img) {
         vid.style.display = '';
         img.style.display = 'none';
+        const nextSrc = vidMap[color] || 'muse-cream-v2.mp4';
+        if (!vid.getAttribute('src') || !vid.getAttribute('src').includes(nextSrc)) {
+          vid.setAttribute('src', nextSrc);
+          vid.setAttribute('poster', posterMap[color] || 'muse-cream.png');
+          vid.load();
+        }
+        vid.muted = true;
+        vid.playsInline = true;
         vid.play().catch(() => {});
-      } else if (img && vid) {
-        vid.style.display = 'none';
-        img.style.display = '';
-        const srcMap = { cream: 'muse-cream.png', pink: 'muse-pink.png', santa: 'muse-santa.png' };
-        img.src = srcMap[color] || 'muse-cream.png';
       }
       document.querySelectorAll('#museColorPills .pill').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.mcolor === color);
@@ -1839,7 +1844,9 @@
     });
     document.addEventListener('pointerdown', () => {
       if (!wakeLockObj) requestWakeLock();
-    }, { once: true });
+      const vid = document.getElementById('museSpriteVideo');
+      if (vid && vid.paused) { vid.muted = true; vid.play().catch(() => {}); }
+    });
 
     // Init
     requestWakeLock();
