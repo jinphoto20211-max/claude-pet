@@ -1055,12 +1055,12 @@
             y: Math.random() * wxH,
             len: near ? 16 + Math.random() * 24 : 7 + Math.random() * 13,
             speed: near ? 880 + Math.random() * 520 : 500 + Math.random() * 380,
-            w: near ? 1.05 + Math.random() * 0.75 : 0.5 + Math.random() * 0.45,
-            a: near ? 0.24 + Math.random() * 0.3 : 0.06 + Math.random() * 0.11,
+            w: near ? 1.2 + Math.random() * 0.85 : 0.55 + Math.random() * 0.45,
+            a: near ? 0.32 + Math.random() * 0.3 : 0.08 + Math.random() * 0.13,
             near
           });
         }
-        for (let i = 0; i < 7; i++) {
+        for (let i = 0; i < 11; i++) {
           wxDroplets.push({
             x: Math.random() * wxW,
             y: Math.random() * wxH * 0.82,
@@ -1195,20 +1195,29 @@
         wx.save();
         wx.globalCompositeOperation = 'lighter';
         wx.lineCap = 'round';
+        const gust = 1 + Math.sin(wxClock * 0.6) * 0.22;
         for (const p of wxParts) {
           if (p.type !== 'rain') continue;
-          const tailX = p.x + (wind / p.speed) * p.len;
+          const tailX = p.x + (wind * gust / p.speed) * p.len;
           const tailY = p.y - p.len;
-          wx.strokeStyle = `rgba(178,206,255,${p.a.toFixed(3)})`;
+          if (p.near) {
+            wx.strokeStyle = `rgba(150,182,235,${(p.a * 0.28).toFixed(3)})`;
+            wx.lineWidth = p.w * 3.2;
+            wx.beginPath();
+            wx.moveTo(tailX, tailY);
+            wx.lineTo(p.x, p.y);
+            wx.stroke();
+          }
+          wx.strokeStyle = `rgba(186,212,255,${p.a.toFixed(3)})`;
           wx.lineWidth = p.w;
           wx.beginPath();
           wx.moveTo(tailX, tailY);
           wx.lineTo(p.x, p.y);
           wx.stroke();
           if (p.near) {
-            wx.fillStyle = `rgba(226,240,255,${(p.a * 0.85).toFixed(3)})`;
+            wx.fillStyle = `rgba(232,244,255,${(p.a * 0.9).toFixed(3)})`;
             wx.beginPath();
-            wx.arc(p.x, p.y, p.w * 0.85, 0, Math.PI * 2);
+            wx.arc(p.x, p.y, p.w * 0.9, 0, Math.PI * 2);
             wx.fill();
           }
         }
@@ -1237,6 +1246,20 @@
           wx.ellipse(s.x, s.y, s.r * 2.2, s.r * 0.7, 0, 0, Math.PI * 2);
           wx.stroke();
         }
+        wx.restore();
+        // 바닥 안개 · 빛 번짐 (영상 느낌)
+        wx.save();
+        wx.globalCompositeOperation = 'lighter';
+        const mist = wx.createLinearGradient(0, wxH * 0.62, 0, wxH);
+        mist.addColorStop(0, 'rgba(96,124,170,0)');
+        mist.addColorStop(1, `rgba(96,124,170,${(0.10 + Math.sin(wxClock * 0.7) * 0.02).toFixed(3)})`);
+        wx.fillStyle = mist;
+        wx.fillRect(0, wxH * 0.62, wxW, wxH * 0.38);
+        const halo = wx.createRadialGradient(wxW * 0.5, wxH * 0.42, 0, wxW * 0.5, wxH * 0.42, Math.max(wxW, wxH) * 0.55);
+        halo.addColorStop(0, 'rgba(120,150,200,0.05)');
+        halo.addColorStop(1, 'rgba(120,150,200,0)');
+        wx.fillStyle = halo;
+        wx.fillRect(0, 0, wxW, wxH);
         wx.restore();
         if (kind === 'storm' && wxFlash > 0.01) {
           const flicker = 0.45 + 0.55 * Math.abs(Math.sin(wxClock * 26));
