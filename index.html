@@ -551,7 +551,7 @@
 
   <div class="controls">
     <div class="card">
-      <div class="card-title"><span>화면 스타일 · v3.4</span></div>
+      <div class="card-title"><span>화면 스타일 · v3.5</span></div>
       <div class="pill-grid" id="viewPills">
         <button class="pill active" data-view="figure" onclick="setViewMode('figure')">🧡 3D 피규어</button>
         <button class="pill" data-view="face" onclick="setViewMode('face')">🖥️ 꽉 찬 얼굴</button>
@@ -604,6 +604,12 @@
       <div class="action-row" style="grid-template-columns: 1fr 1fr; margin-bottom:8px;">
         <button class="action-btn" onclick="checkMiniPcStatus()">📡 연결 확인</button>
         <button class="action-btn" id="wakeBtn" onclick="toggleWakeWord()">👂 불러서 켜기</button>
+      </div>
+      <div class="pill-grid" id="wakeSoundPills" style="margin-bottom:8px;">
+        <button class="pill" data-ws="chime_voice" onclick="setWakeSound('chime_voice')">🔔 띠링+네?</button>
+        <button class="pill" data-ws="chime" onclick="setWakeSound('chime')">🔔 띠링♪만</button>
+        <button class="pill" data-ws="r2d2" onclick="setWakeSound('r2d2')">🤖 뾰로롱</button>
+        <button class="pill" data-ws="pop" onclick="setWakeSound('pop')">🫧 뽀용</button>
       </div>
       <div class="memo-row">
         <input class="memo-input" type="text" id="askTextInput" placeholder="미니PC 클로드에게 직접 질문..." onkeydown="if(event.key==='Enter')askFromInput()" />
@@ -976,6 +982,54 @@
     let wakeRec = null;
     let wakePaused = false;
 
+    let wakeSoundType = localStorage.getItem('claude_pet_wake_sound') || 'chime_voice';
+
+    function setWakeSound(type) {
+      wakeSoundType = type;
+      localStorage.setItem('claude_pet_wake_sound', type);
+      document.querySelectorAll('#wakeSoundPills .pill').forEach(p => {
+        p.classList.toggle('active', p.dataset.ws === type);
+      });
+      playWakeChime();
+    }
+
+    function playTone(freq, delay, dur, type = 'sine', vol = 0.09) {
+      if (!soundOn) return;
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        const ctx = new AC();
+        const t0 = ctx.currentTime + delay;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, t0);
+        gain.gain.setValueAtTime(0.001, t0);
+        gain.gain.linearRampToValueAtTime(vol, t0 + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(t0); osc.stop(t0 + dur + 0.02);
+      } catch (e) {}
+    }
+
+    function playWakeChime() {
+      if (wakeSoundType === 'r2d2') {
+        playTone(720, 0, 0.08, 'triangle', 0.08);
+        playTone(1080, 0.08, 0.08, 'triangle', 0.08);
+        playTone(1440, 0.16, 0.14, 'sine', 0.09);
+      } else if (wakeSoundType === 'pop') {
+        playTone(460, 0, 0.07, 'sine', 0.1);
+        playTone(880, 0.06, 0.12, 'sine', 0.1);
+      } else {
+        // Warm 2-note bell chime (C6 -> G6)
+        playTone(1046.5, 0, 0.18, 'sine', 0.09);
+        playTone(1568.0, 0.1, 0.28, 'sine', 0.09);
+        if (wakeSoundType === 'chime_voice') {
+          setTimeout(() => speakKorean('네?'), 220);
+        }
+      }
+    }
+
     function toggleWakeWord() {
       const btn = document.getElementById('wakeBtn');
       if (wakeActive) {
@@ -1048,16 +1102,17 @@
             const rest = said.slice(m.index + m[0].length).replace(/^[,\s]+/, '').trim();
             if (res.isFinal && rest.length >= 2) {
               lastWakeHit = Date.now();
-              beep(860, 0.06);
+              playTone(1046.5, 0, 0.14, 'sine', 0.08);
+              playTone(1568.0, 0.08, 0.2, 'sine', 0.08);
               wakePaused = true;
               try { wakeRec.stop(); } catch(e) {}
               await askMiniPc(rest);
               setTimeout(() => { wakePaused = false; startWakeLoop(); }, 2500);
             } else if (!rest || !res.isFinal) {
               lastWakeHit = Date.now();
-              beep(860, 0.06);
+              playWakeChime();
               setState('listening');
-              showSpeech('네! 말씀하세요 🎙️', 4500);
+              showSpeech('네? 말씀하세요 🎙️', 4500);
               awaitingCommand = true;
               clearTimeout(cmdTimer);
               cmdTimer = setTimeout(() => {
@@ -1488,6 +1543,9 @@
     renderPills();
     setOutfit(currentOutfit);
     setState(savedState);
+    document.querySelectorAll('#wakeSoundPills .pill').forEach(p => {
+      p.classList.toggle('active', p.dataset.ws === wakeSoundType);
+    });
     if (localStorage.getItem('claude_pet_motion') === 'on') {
       enableMotion(true);
     }
