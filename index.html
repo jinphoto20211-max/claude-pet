@@ -231,97 +231,22 @@
       transform: translateY(0);
     }
 
-    /* ── 실제 날씨 효과 ── */
+    /* ── 실제 영상 느낌 날씨 캔버스 ── */
     .weather-layer {
       position: absolute;
       inset: 0;
+      width: 100%;
+      height: 100%;
       pointer-events: none;
-      overflow: hidden;
       z-index: 0;
       opacity: 0;
-      transition: opacity 0.8s ease;
+      transition: opacity 1.2s ease;
+      mix-blend-mode: screen;
     }
 
     .weather-layer.on { opacity: 1; }
 
     .mascot-wrap { position: relative; z-index: 2; }
-
-    .w-sun {
-      position: absolute;
-      top: -22%;
-      right: -22%;
-      width: 74%;
-      height: 74%;
-      background: radial-gradient(circle, rgba(255, 214, 120, 0.32) 0%, rgba(255, 180, 70, 0.11) 45%, rgba(255, 160, 40, 0) 70%);
-      border-radius: 50%;
-      animation: sunPulse 6s ease-in-out infinite;
-    }
-
-    @keyframes sunPulse {
-      0%, 100% { transform: scale(1); }
-      50% { transform: scale(1.08); }
-    }
-
-    .w-cloud {
-      position: absolute;
-      left: 0;
-      width: 46%;
-      height: 18%;
-      background: radial-gradient(ellipse at 50% 60%, rgba(190, 200, 215, 0.15) 0%, rgba(160, 175, 195, 0.05) 60%, rgba(160, 175, 195, 0) 76%);
-      border-radius: 50%;
-      animation: cloudDrift 30s linear infinite;
-    }
-
-    @keyframes cloudDrift {
-      0% { transform: translateX(-50%); }
-      100% { transform: translateX(230%); }
-    }
-
-    .w-drop {
-      position: absolute;
-      top: -12%;
-      width: 1.5px;
-      height: 12px;
-      background: linear-gradient(rgba(150, 190, 255, 0), rgba(150, 190, 255, 0.55));
-      border-radius: 1px;
-      animation: rainFall linear infinite;
-    }
-
-    @keyframes rainFall {
-      0% { transform: translateY(-10%); }
-      100% { transform: translateY(1120%); }
-    }
-
-    .w-flake {
-      position: absolute;
-      top: -8%;
-      color: rgba(255, 255, 255, 0.75);
-      animation: snowFall linear infinite;
-    }
-
-    @keyframes snowFall {
-      0% { transform: translate(0, -10%) rotate(0deg); }
-      100% { transform: translate(18px, 1150%) rotate(180deg); }
-    }
-
-    .w-fog {
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(180deg, rgba(180, 190, 205, 0.04), rgba(180, 190, 205, 0.16));
-      animation: fogPulse 8s ease-in-out infinite;
-    }
-
-    @keyframes fogPulse {
-      0%, 100% { opacity: 0.55; }
-      50% { opacity: 0.9; }
-    }
-
-    @keyframes stormFlash {
-      0%, 92%, 100% { opacity: 0; }
-      94% { opacity: 0.35; }
-      96% { opacity: 0.08; }
-      98% { opacity: 0.28; }
-    }
 
     .mascot-wrap {
       width: 56%;
@@ -583,7 +508,7 @@
   <button class="mic-fab" id="micFab" onclick="simulateTalk()" title="말 걸기">🎙️</button>
   <button class="mode-toggle" id="modeToggle" onclick="toggleCleanMode()" title="메뉴 열기/닫기">⚙<span id="pcLiveDot" style="position:absolute;bottom:3px;right:3px;width:7px;height:7px;border-radius:50%;background:#666;border:1px solid #000;"></span></button>
   <div class="cover-stage" id="stage">
-    <div class="weather-layer" id="weatherLayer"></div>
+    <canvas class="weather-layer" id="weatherLayer"></canvas>
     <div class="status-strip">
       <span class="badge" id="stateBadge">● 대기 중</span>
       <span class="badge" id="weatherBadge" style="display:none;">🌤️ --°</span>
@@ -1074,60 +999,358 @@
       return 'cloudy';
     }
 
-    function renderWeather(kind) {
-      const layer = document.getElementById('weatherLayer');
-      if (!layer) return;
-      layer.innerHTML = '';
-      layer.classList.toggle('on', weatherOn);
-      if (!weatherOn) return;
+    const weatherCanvas = document.getElementById('weatherLayer');
+    const wx = weatherCanvas ? weatherCanvas.getContext('2d') : null;
+    let weatherKindNow = 'cloudy';
+    let wxW = 1, wxH = 1, wxDpr = 1;
+    let wxParts = [], wxSplashes = [], wxDroplets = [];
+    let wxRAF = 0, wxLast = 0, wxClock = 0;
+    let wxNextFlash = 6000, wxFlash = 0;
 
-      if (kind === 'clear') {
-        const sun = document.createElement('div');
-        sun.className = 'w-sun';
-        layer.appendChild(sun);
-      } else if (kind === 'cloudy' || kind === 'fog') {
-        for (let i = 0; i < 3; i++) {
-          const c = document.createElement('div');
-          c.className = 'w-cloud';
-          c.style.top = (14 + i * 26) + '%';
-          c.style.animationDuration = (28 + i * 9) + 's';
-          c.style.animationDelay = (-i * 11) + 's';
-          layer.appendChild(c);
+    // 스프라이트는 한 번만 그려 재사용 (발열 최소화)
+    function wxMakeSprite(size, inner, mid) {
+      const c = document.createElement('canvas');
+      c.width = c.height = size;
+      const g = c.getContext('2d');
+      const grd = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+      grd.addColorStop(0, inner);
+      grd.addColorStop(0.42, mid);
+      grd.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = grd;
+      g.fillRect(0, 0, size, size);
+      return c;
+    }
+    const wxSnowSprite = wxMakeSprite(32, 'rgba(255,255,255,0.95)', 'rgba(232,242,255,0.32)');
+    const wxMoteSprite = wxMakeSprite(32, 'rgba(255,228,168,0.9)', 'rgba(255,198,110,0.22)');
+    const wxCloudSprite = wxMakeSprite(128, 'rgba(192,205,226,0.5)', 'rgba(168,184,208,0.16)');
+    const wxSunSprite = wxMakeSprite(256, 'rgba(255,216,142,0.8)', 'rgba(255,178,72,0.2)');
+
+    function wxResize() {
+      if (!weatherCanvas) return;
+      const stage = document.getElementById('stage');
+      if (!stage) return;
+      const rect = stage.getBoundingClientRect();
+      wxDpr = Math.min(window.devicePixelRatio || 1, 2);
+      wxW = Math.max(1, Math.round(rect.width || stage.clientWidth || 1));
+      wxH = Math.max(1, Math.round(rect.height || stage.clientHeight || 1));
+      weatherCanvas.width = Math.round(wxW * wxDpr);
+      weatherCanvas.height = Math.round(wxH * wxDpr);
+      buildWeather();
+    }
+
+    function buildWeather() {
+      wxParts = [];
+      wxSplashes = [];
+      wxDroplets = [];
+      const kind = weatherKindNow;
+      const unit = Math.min(wxW, wxH);
+      if (kind === 'rain' || kind === 'storm') {
+        const heavy = kind === 'storm';
+        const total = heavy ? 118 : 88;
+        for (let i = 0; i < total; i++) {
+          const near = i > total * 0.66;
+          wxParts.push({
+            type: 'rain',
+            x: Math.random() * (wxW + 160) - 60,
+            y: Math.random() * wxH,
+            len: near ? 16 + Math.random() * 24 : 7 + Math.random() * 13,
+            speed: near ? 880 + Math.random() * 520 : 500 + Math.random() * 380,
+            w: near ? 1.05 + Math.random() * 0.75 : 0.5 + Math.random() * 0.45,
+            a: near ? 0.24 + Math.random() * 0.3 : 0.06 + Math.random() * 0.11,
+            near
+          });
         }
-        if (kind === 'fog') {
-          const f = document.createElement('div');
-          f.className = 'w-fog';
-          layer.appendChild(f);
-        }
-      } else if (kind === 'rain' || kind === 'storm') {
-        for (let i = 0; i < 26; i++) {
-          const d = document.createElement('div');
-          d.className = 'w-drop';
-          d.style.left = (Math.random() * 100).toFixed(2) + '%';
-          d.style.animationDuration = (0.7 + Math.random() * 0.6).toFixed(2) + 's';
-          d.style.animationDelay = (-Math.random() * 2).toFixed(2) + 's';
-          d.style.opacity = (0.3 + Math.random() * 0.45).toFixed(2);
-          layer.appendChild(d);
-        }
-        if (kind === 'storm') {
-          const flash = document.createElement('div');
-          flash.className = 'w-fog';
-          flash.style.background = 'rgba(205, 220, 255, 0.5)';
-          flash.style.animation = 'stormFlash 9s linear infinite';
-          layer.appendChild(flash);
+        for (let i = 0; i < 7; i++) {
+          wxDroplets.push({
+            x: Math.random() * wxW,
+            y: Math.random() * wxH * 0.82,
+            r: 2 + Math.random() * 5,
+            vy: Math.random() < 0.4 ? 5 + Math.random() * 12 : 0,
+            wob: Math.random() * Math.PI * 2
+          });
         }
       } else if (kind === 'snow') {
-        for (let i = 0; i < 18; i++) {
-          const s = document.createElement('div');
-          s.className = 'w-flake';
-          s.textContent = '❄';
-          s.style.left = (Math.random() * 100).toFixed(2) + '%';
-          s.style.fontSize = (7 + Math.random() * 7).toFixed(1) + 'px';
-          s.style.animationDuration = (5 + Math.random() * 5).toFixed(2) + 's';
-          s.style.animationDelay = (-Math.random() * 6).toFixed(2) + 's';
-          layer.appendChild(s);
+        for (let i = 0; i < 62; i++) {
+          const near = i > 40;
+          wxParts.push({
+            type: 'snow',
+            x: Math.random() * wxW,
+            y: Math.random() * wxH,
+            r: near ? 1.5 + Math.random() * 2.6 : 0.6 + Math.random() * 1.1,
+            speed: near ? 30 + Math.random() * 26 : 12 + Math.random() * 16,
+            sway: 8 + Math.random() * 16,
+            phase: Math.random() * Math.PI * 2,
+            a: near ? 0.65 + Math.random() * 0.35 : 0.22 + Math.random() * 0.3,
+            near
+          });
+        }
+      } else if (kind === 'clear') {
+        for (let i = 0; i < 20; i++) {
+          wxParts.push({
+            type: 'mote',
+            x: Math.random() * wxW,
+            y: Math.random() * wxH,
+            r: 0.9 + Math.random() * 2.4,
+            vx: -4 + Math.random() * 8,
+            vy: -5 - Math.random() * 8,
+            phase: Math.random() * Math.PI * 2,
+            a: 0.16 + Math.random() * 0.3
+          });
+        }
+      } else if (kind === 'cloudy' || kind === 'fog') {
+        const n = kind === 'fog' ? 6 : 7;
+        for (let i = 0; i < n; i++) {
+          wxParts.push({
+            type: 'cloud',
+            x: Math.random() * wxW,
+            y: (kind === 'fog' ? 0.4 + Math.random() * 0.55 : 0.02 + Math.random() * 0.66) * wxH,
+            sx: kind === 'fog' ? 2.0 + Math.random() * 1.7 : 1.0 + Math.random() * 1.3,
+            sy: kind === 'fog' ? 0.45 + Math.random() * 0.35 : 0.5 + Math.random() * 0.45,
+            speed: (kind === 'fog' ? 5 + Math.random() * 8 : 6 + Math.random() * 9) * (Math.random() < 0.5 ? 1 : -1),
+            a: kind === 'fog' ? 0.09 + Math.random() * 0.1 : 0.05 + Math.random() * 0.09
+          });
         }
       }
+      wxNextFlash = 2500 + Math.random() * 5000;
+      wxFlash = 0;
+      void unit;
+    }
+
+    function stepWeather(dt) {
+      const kind = weatherKindNow;
+      const wind = kind === 'storm' ? 210 : kind === 'rain' ? 70 : 0;
+      for (const p of wxParts) {
+        if (p.type === 'rain') {
+          p.y += p.speed * dt;
+          p.x -= wind * dt * (p.near ? 1 : 0.55);
+          if (p.y > wxH + 10) {
+            if (p.near && wxSplashes.length < 24) {
+              wxSplashes.push({ x: p.x, y: wxH - 2 - Math.random() * 10, r: 0.4, life: 0, max: 0.32 + Math.random() * 0.22 });
+            }
+            p.y = -p.len - Math.random() * 70;
+            p.x = Math.random() * (wxW + 200) - 40;
+          }
+          if (p.x < -80) p.x = wxW + 60;
+        } else if (p.type === 'snow') {
+          p.phase += dt * (p.near ? 1.2 : 0.8);
+          p.y += p.speed * dt;
+          p.x += Math.sin(p.phase) * p.sway * dt;
+          if (p.y > wxH + 6) {
+            p.y = -6 - Math.random() * 30;
+            p.x = Math.random() * wxW;
+          }
+          if (p.x < -10) p.x = wxW + 8;
+          if (p.x > wxW + 10) p.x = -8;
+        } else if (p.type === 'mote') {
+          p.phase += dt * 1.4;
+          p.x += (p.vx + Math.sin(p.phase) * 4) * dt;
+          p.y += p.vy * dt;
+          if (p.y < -8) { p.y = wxH + 6; p.x = Math.random() * wxW; }
+          if (p.x < -8) p.x = wxW + 6;
+          if (p.x > wxW + 8) p.x = -6;
+        } else if (p.type === 'cloud') {
+          p.x += p.speed * dt;
+          const half = 90 * p.sx;
+          if (p.speed > 0 && p.x - half > wxW) p.x = -half;
+          if (p.speed < 0 && p.x + half < 0) p.x = wxW + half;
+        }
+      }
+
+      if (wxSplashes.length) {
+        wxSplashes = wxSplashes.filter(s => (s.life += dt) < s.max);
+        for (const s of wxSplashes) s.r += dt * 30;
+      }
+
+      for (const d of wxDroplets) {
+        if (d.vy > 0) {
+          d.wob += dt * 1.6;
+          d.y += (d.vy + Math.sin(d.wob) * 2) * dt;
+          d.x += Math.sin(d.wob * 0.7) * 2 * dt;
+          if (d.y > wxH * 0.96) {
+            d.y = Math.random() * wxH * 0.5;
+            d.x = Math.random() * wxW;
+            d.vy = Math.random() < 0.4 ? 5 + Math.random() * 12 : 0;
+          }
+        }
+      }
+
+      if (kind === 'storm') {
+        wxNextFlash -= dt * 1000;
+        if (wxNextFlash <= 0) {
+          wxFlash = 1;
+          wxNextFlash = 6000 + Math.random() * 9000;
+        }
+        if (wxFlash > 0) wxFlash = Math.max(0, wxFlash - dt * 2.4);
+      }
+    }
+
+    function drawWeather() {
+      if (!wx) return;
+      const kind = weatherKindNow;
+      wx.setTransform(wxDpr, 0, 0, wxDpr, 0, 0);
+      wx.clearRect(0, 0, wxW, wxH);
+
+      if (kind === 'rain' || kind === 'storm') {
+        const wind = kind === 'storm' ? 210 : 70;
+        wx.save();
+        wx.globalCompositeOperation = 'lighter';
+        wx.lineCap = 'round';
+        for (const p of wxParts) {
+          if (p.type !== 'rain') continue;
+          const tailX = p.x + (wind / p.speed) * p.len;
+          const tailY = p.y - p.len;
+          wx.strokeStyle = `rgba(178,206,255,${p.a.toFixed(3)})`;
+          wx.lineWidth = p.w;
+          wx.beginPath();
+          wx.moveTo(tailX, tailY);
+          wx.lineTo(p.x, p.y);
+          wx.stroke();
+          if (p.near) {
+            wx.fillStyle = `rgba(226,240,255,${(p.a * 0.85).toFixed(3)})`;
+            wx.beginPath();
+            wx.arc(p.x, p.y, p.w * 0.85, 0, Math.PI * 2);
+            wx.fill();
+          }
+        }
+        // 유리창에 맺힌 물방울
+        for (const d of wxDroplets) {
+          const g = wx.createRadialGradient(d.x - d.r * 0.3, d.y - d.r * 0.35, 0.4, d.x, d.y, d.r * 1.15);
+          g.addColorStop(0, 'rgba(226,240,255,0.22)');
+          g.addColorStop(0.6, 'rgba(170,200,240,0.07)');
+          g.addColorStop(1, 'rgba(150,180,220,0.0)');
+          wx.fillStyle = g;
+          wx.beginPath();
+          wx.arc(d.x, d.y, d.r * 1.15, 0, Math.PI * 2);
+          wx.fill();
+          wx.strokeStyle = 'rgba(236,246,255,0.16)';
+          wx.lineWidth = 0.7;
+          wx.beginPath();
+          wx.arc(d.x, d.y, d.r * 0.9, Math.PI * 1.05, Math.PI * 1.75);
+          wx.stroke();
+        }
+        // 바닥 물튀김
+        for (const s of wxSplashes) {
+          const t = s.life / s.max;
+          wx.strokeStyle = `rgba(190,214,255,${(0.28 * (1 - t)).toFixed(3)})`;
+          wx.lineWidth = 0.8;
+          wx.beginPath();
+          wx.ellipse(s.x, s.y, s.r * 2.2, s.r * 0.7, 0, 0, Math.PI * 2);
+          wx.stroke();
+        }
+        wx.restore();
+        if (kind === 'storm' && wxFlash > 0.01) {
+          const flicker = 0.45 + 0.55 * Math.abs(Math.sin(wxClock * 26));
+          wx.save();
+          wx.globalCompositeOperation = 'lighter';
+          wx.fillStyle = `rgba(198,218,255,${(wxFlash * flicker * 0.26).toFixed(3)})`;
+          wx.fillRect(0, 0, wxW, wxH);
+          wx.restore();
+        }
+        return;
+      }
+
+      if (kind === 'snow') {
+        wx.save();
+        wx.globalCompositeOperation = 'lighter';
+        for (const p of wxParts) {
+          if (p.type !== 'snow') continue;
+          const size = p.r * 6;
+          wx.globalAlpha = p.a;
+          wx.drawImage(wxSnowSprite, p.x - size / 2, p.y - size / 2, size, size);
+        }
+        wx.globalAlpha = 1;
+        wx.restore();
+        return;
+      }
+
+      if (kind === 'clear') {
+        const unit = Math.min(wxW, wxH);
+        wx.save();
+        wx.globalCompositeOperation = 'lighter';
+        wx.globalAlpha = 0.85 + Math.sin(wxClock * 0.5) * 0.08;
+        const sunSize = unit * 1.75;
+        wx.drawImage(wxSunSprite, wxW - sunSize * 0.62, -sunSize * 0.42, sunSize, sunSize);
+        wx.restore();
+        wx.save();
+        wx.globalCompositeOperation = 'lighter';
+        wx.translate(wxW * 1.02, -wxH * 0.08);
+        wx.rotate(wxClock * 0.015);
+        for (let i = 0; i < 6; i++) {
+          wx.rotate(Math.PI / 3);
+          const g = wx.createLinearGradient(0, 0, -unit * 1.7, 0);
+          g.addColorStop(0, 'rgba(255,216,146,0.085)');
+          g.addColorStop(1, 'rgba(255,210,130,0)');
+          wx.fillStyle = g;
+          wx.beginPath();
+          wx.moveTo(0, 0);
+          wx.lineTo(-unit * 1.7, unit * 0.16);
+          wx.lineTo(-unit * 1.7, -unit * 0.16);
+          wx.closePath();
+          wx.fill();
+        }
+        wx.restore();
+        wx.save();
+        wx.globalCompositeOperation = 'lighter';
+        for (const p of wxParts) {
+          if (p.type !== 'mote') continue;
+          const size = 26 * p.r * 2.4;
+          wx.globalAlpha = p.a * (0.65 + 0.35 * Math.sin(p.phase));
+          wx.drawImage(wxMoteSprite, p.x - size / 2, p.y - size / 2, size, size);
+        }
+        wx.globalAlpha = 1;
+        wx.restore();
+        return;
+      }
+
+      // cloudy · fog
+      wx.save();
+      wx.globalCompositeOperation = 'lighter';
+      for (const p of wxParts) {
+        if (p.type !== 'cloud') continue;
+        const w = 210 * p.sx;
+        const h = 96 * p.sy;
+        wx.globalAlpha = p.a * (0.85 + 0.15 * Math.sin(wxClock * 0.4 + p.x * 0.01));
+        wx.drawImage(wxCloudSprite, p.x - w / 2, p.y - h / 2, w, h);
+      }
+      wx.globalAlpha = 1;
+      wx.restore();
+      if (kind === 'fog') {
+        const g = wx.createLinearGradient(0, 0, 0, wxH);
+        g.addColorStop(0, 'rgba(182,192,208,0.05)');
+        g.addColorStop(0.6, 'rgba(182,192,208,0.13)');
+        g.addColorStop(1, 'rgba(182,192,208,0.05)');
+        wx.fillStyle = g;
+        wx.fillRect(0, 0, wxW, wxH);
+      }
+    }
+
+    function startWeatherLoop() {
+      if (!wx || !weatherOn) return;
+      if (weatherCanvas) weatherCanvas.classList.add('on');
+      if (wxRAF) return;
+      wxLast = performance.now();
+      const tick = (t) => {
+        const dt = Math.min(0.05, Math.max(0, (t - wxLast) / 1000));
+        wxLast = t;
+        wxClock += dt;
+        stepWeather(dt);
+        drawWeather();
+        wxRAF = requestAnimationFrame(tick);
+      };
+      wxRAF = requestAnimationFrame(tick);
+    }
+
+    function stopWeatherLoop() {
+      if (wxRAF) cancelAnimationFrame(wxRAF);
+      wxRAF = 0;
+      if (weatherCanvas) weatherCanvas.classList.remove('on');
+    }
+
+    function renderWeather(kind) {
+      weatherKindNow = kind || 'cloudy';
+      if (!weatherOn) { stopWeatherLoop(); return; }
+      wxResize();
+      startWeatherLoop();
     }
 
     async function loadWeather() {
@@ -1146,8 +1369,7 @@
         }
         renderWeather(kind);
       } catch (e) {
-        const layer = document.getElementById('weatherLayer');
-        if (layer) layer.classList.remove('on');
+        stopWeatherLoop();
       }
     }
 
@@ -1168,8 +1390,19 @@
         loadWeather();
       } else {
         showSpeech('날씨 효과를 껐어요 ☁️', 1800);
-        renderWeather('cloudy');
+        stopWeatherLoop();
       }
+    }
+
+    if (weatherCanvas) {
+      window.addEventListener('resize', () => { if (weatherOn) wxResize(); });
+      if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(() => { if (weatherOn) wxResize(); }).observe(document.getElementById('stage'));
+      }
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) stopWeatherLoop();
+        else if (weatherOn) startWeatherLoop();
+      });
     }
 
     function renderPills() {
@@ -2122,6 +2355,7 @@
     document.getElementById('soundStatus').textContent = soundOn ? '소리 켜짐' : '무음';
     document.getElementById('soundBtn').classList.toggle('on', soundOn);
     updateWeatherBtn();
+    wxResize();
     if (weatherOn) {
       loadWeather();
       setInterval(loadWeather, 30 * 60 * 1000);
