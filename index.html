@@ -526,7 +526,7 @@
 
   <div class="controls">
     <div class="card">
-      <div class="card-title"><span>화면 스타일 · v2.5</span></div>
+      <div class="card-title"><span>화면 스타일 · v2.6</span></div>
       <div class="pill-grid" id="viewPills">
         <button class="pill active" data-view="figure" onclick="setViewMode('figure')">🧡 3D 피규어</button>
         <button class="pill" data-view="face" onclick="setViewMode('face')">🖥️ 꽉 찬 얼굴</button>
@@ -1049,8 +1049,8 @@
             if (count > 6) {
               const cx = (sumX / count) / 48;
               const cy = (sumY / count) / 36;
-              camEyeX = Math.max(-15, Math.min(15, (0.5 - cx) * 34));
-              camEyeY = Math.max(-9, Math.min(9, (cy - 0.5) * 22));
+              camEyeX = Math.max(-22, Math.min(22, (0.5 - cx) * 48));
+              camEyeY = Math.max(-11, Math.min(11, (cy - 0.5) * 26));
               camLastMotionAt = performance.now();
               if (dbg) dbg.textContent = `✅ 움직임 감지 (${count}px) · 시선 (${camEyeX.toFixed(0)}, ${camEyeY.toFixed(0)})`;
             } else if (performance.now() - camLastMotionAt > 1800) {
@@ -1071,9 +1071,9 @@
       if (now < nextMicroAt) return;
       const r = Math.random();
       if (r < 0.45) {
-        eyeTargetX = (Math.random() - 0.5) * 14;
-        eyeTargetY = (Math.random() - 0.5) * 8;
-        idleTiltTarget = (Math.random() - 0.5) * 7;
+        eyeTargetX = (Math.random() - 0.5) * 26;
+        eyeTargetY = (Math.random() - 0.5) * 12;
+        idleTiltTarget = (Math.random() - 0.5) * 9;
         nextMicroAt = now + 1500 + Math.random() * 1300;
       } else if (r < 0.78) {
         eyeTargetX = 0;
@@ -1133,22 +1133,23 @@
         }
       }
 
-      mascotWrap.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) rotate(${(rot + idleTilt).toFixed(1)}deg)`;
+      const gazeTilt = camGazeActive ? camEyeX * 0.25 : idleTilt;
+      mascotWrap.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) rotate(${(rot + gazeTilt).toFixed(1)}deg)`;
       const faceFullEl = document.getElementById('faceFullWrap');
       if (faceFullEl) {
-        faceFullEl.style.transform = `translate(${(px * 0.5).toFixed(1)}px, ${(py * 0.5).toFixed(1)}px) rotate(${(rot + idleTilt).toFixed(1)}deg)`;
+        faceFullEl.style.transform = `translate(${(px * 0.5).toFixed(1)}px, ${(py * 0.5).toFixed(1)}px) rotate(${(rot + gazeTilt).toFixed(1)}deg)`;
       }
-      const velEyeX = Math.max(-6, Math.min(6, vx * 1.3));
-      const velEyeY = Math.max(-4, Math.min(4, vy * 0.6));
+      const velEyeX = Math.max(-10, Math.min(10, vx * 1.6));
+      const velEyeY = Math.max(-6, Math.min(6, vy * 0.8));
       const targetEX = Math.abs(vx) > 0.3 || Math.abs(vy) > 0.3 ? velEyeX : (camGazeActive ? camEyeX : eyeTargetX);
       const targetEY = Math.abs(vx) > 0.3 || Math.abs(vy) > 0.3 ? velEyeY : (camGazeActive ? camEyeY : eyeTargetY);
-      eyeCurX += (targetEX - eyeCurX) * 0.12;
-      eyeCurY += (targetEY - eyeCurY) * 0.12;
+      eyeCurX += (targetEX - eyeCurX) * 0.16;
+      eyeCurY += (targetEY - eyeCurY) * 0.16;
       idleTilt += (idleTiltTarget - idleTilt) * 0.08;
       faceGroup.style.transform = `translate(${eyeCurX.toFixed(1)}px, ${eyeCurY.toFixed(1)}px)`;
       const fullFaceG = document.getElementById('fullFaceGroup');
       if (fullFaceG) {
-        fullFaceG.style.transform = `translate(${(eyeCurX * 1.5).toFixed(1)}px, ${(eyeCurY * 1.5).toFixed(1)}px) rotate(${(idleTilt * 0.4).toFixed(1)}deg)`;
+        fullFaceG.style.transform = `translate(${(eyeCurX * 1.9).toFixed(1)}px, ${(eyeCurY * 1.8).toFixed(1)}px) rotate(${(gazeTilt * 0.5).toFixed(1)}deg)`;
         fullFaceG.style.transformOrigin = '110px 90px';
       }
 
