@@ -551,7 +551,7 @@
 
   <div class="controls">
     <div class="card">
-      <div class="card-title"><span>화면 스타일 · v3.1</span></div>
+      <div class="card-title"><span>화면 스타일 · v3.2</span></div>
       <div class="pill-grid" id="viewPills">
         <button class="pill active" data-view="figure" onclick="setViewMode('figure')">🧡 3D 피규어</button>
         <button class="pill" data-view="face" onclick="setViewMode('face')">🖥️ 꽉 찬 얼굴</button>
@@ -603,7 +603,7 @@
       </div>
       <div class="action-row" style="grid-template-columns: 1fr 1fr; margin-bottom:8px;">
         <button class="action-btn" onclick="checkMiniPcStatus()">📡 연결 확인</button>
-        <button class="action-btn" onclick="simulateTalk()">🎙️ 말 걸기</button>
+        <button class="action-btn" id="wakeBtn" onclick="toggleWakeWord()">👂 불러서 켜기</button>
       </div>
       <div class="memo-row">
         <input class="memo-input" type="text" id="askTextInput" placeholder="미니PC 클로드에게 직접 질문..." onkeydown="if(event.key==='Enter')askFromInput()" />
@@ -970,6 +970,105 @@
         showSpeech('잘 안 들렸어요 😅 다시 눌러서 말씀해 주세요!', 2200);
       };
       rec.start();
+    }
+
+    let wakeActive = false;
+    let wakeRec = null;
+    let wakePaused = false;
+
+    function toggleWakeWord() {
+      const btn = document.getElementById('wakeBtn');
+      if (wakeActive) {
+        wakeActive = false;
+        localStorage.setItem('claude_pet_wake', 'off');
+        if (wakeRec) { try { wakeRec.abort(); } catch(e) {} wakeRec = null; }
+        btn.classList.remove('on');
+        document.getElementById('micFab').classList.remove('active');
+        showSpeech('음성 호출 대기를 껐어요 👂', 1800);
+        return;
+      }
+      if (!getBridgeToken()) {
+        showSpeech('먼저 펫 브리지 토큰을 저장해 주세요!', 2200);
+        return;
+      }
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        showSpeech('이 브라우저에서는 상시 음성 인식이 안 돼요 😅', 2600);
+        return;
+      }
+      wakeActive = true;
+      localStorage.setItem('claude_pet_wake', 'on');
+      btn.classList.add('on');
+      document.getElementById('micFab').classList.add('active');
+      beep(780, 0.06);
+      showSpeech('"클로드!" 부르면 바로 대답할게요 👂✨', 2400);
+      startWakeLoop();
+    }
+
+    function startWakeLoop() {
+      if (!wakeActive || wakePaused) return;
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) return;
+      try {
+        wakeRec = new SR();
+        wakeRec.lang = 'ko-KR';
+        wakeRec.continuous = true;
+        wakeRec.interimResults = false;
+        let awaitingCommand = false;
+        let cmdTimer = null;
+
+        wakeRec.onresult = async (ev) => {
+          const res = ev.results[ev.results.length - 1];
+          if (!res || !res.isFinal) return;
+          const said = (res[0].transcript || '').trim();
+          if (!said) return;
+
+          const wakeRegex = /(클로드|클로|글로드|클라우드)(야|아|님)?/;
+          if (awaitingCommand) {
+            awaitingCommand = false;
+            clearTimeout(cmdTimer);
+            wakePaused = true;
+            try { wakeRec.stop(); } catch(e) {}
+            await askMiniPc(said);
+            setTimeout(() => { wakePaused = false; startWakeLoop(); }, 2500);
+            return;
+          }
+
+          const m = said.match(wakeRegex);
+          if (m) {
+            const rest = said.slice(m.index + m[0].length).replace(/^[,\s]+/, '').trim();
+            if (rest.length >= 2) {
+              beep(860, 0.06);
+              wakePaused = true;
+              try { wakeRec.stop(); } catch(e) {}
+              await askMiniPc(rest);
+              setTimeout(() => { wakePaused = false; startWakeLoop(); }, 2500);
+            } else {
+              beep(860, 0.06);
+              setState('listening');
+              showSpeech('네! 말씀하세요 🎙️', 4000);
+              awaitingCommand = true;
+              clearTimeout(cmdTimer);
+              cmdTimer = setTimeout(() => {
+                awaitingCommand = false;
+                setState(localStorage.getItem('claude_pet_state') || 'idle');
+              }, 5500);
+            }
+          }
+        };
+
+        wakeRec.onend = () => {
+          if (wakeActive && !wakePaused) {
+            setTimeout(startWakeLoop, 400);
+          }
+        };
+        wakeRec.onerror = () => {
+          if (wakeActive && !wakePaused) {
+            setTimeout(startWakeLoop, 1200);
+          }
+        };
+        wakeRec.start();
+      } catch (e) {}
     }
 
     let motionBound = false;
@@ -1365,6 +1464,9 @@
     setState(savedState);
     if (localStorage.getItem('claude_pet_cam') === 'on') {
       toggleCameraGaze();
+    }
+    if (localStorage.getItem('claude_pet_wake') === 'on') {
+      toggleWakeWord();
     }
     if (typeof DeviceMotionEvent === 'undefined' || typeof DeviceMotionEvent.requestPermission !== 'function') {
       bindMotion();
