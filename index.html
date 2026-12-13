@@ -231,6 +231,98 @@
       transform: translateY(0);
     }
 
+    /* ── 실제 날씨 효과 ── */
+    .weather-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 0;
+      opacity: 0;
+      transition: opacity 0.8s ease;
+    }
+
+    .weather-layer.on { opacity: 1; }
+
+    .mascot-wrap { position: relative; z-index: 2; }
+
+    .w-sun {
+      position: absolute;
+      top: -22%;
+      right: -22%;
+      width: 74%;
+      height: 74%;
+      background: radial-gradient(circle, rgba(255, 214, 120, 0.32) 0%, rgba(255, 180, 70, 0.11) 45%, rgba(255, 160, 40, 0) 70%);
+      border-radius: 50%;
+      animation: sunPulse 6s ease-in-out infinite;
+    }
+
+    @keyframes sunPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+    }
+
+    .w-cloud {
+      position: absolute;
+      left: 0;
+      width: 46%;
+      height: 18%;
+      background: radial-gradient(ellipse at 50% 60%, rgba(190, 200, 215, 0.15) 0%, rgba(160, 175, 195, 0.05) 60%, rgba(160, 175, 195, 0) 76%);
+      border-radius: 50%;
+      animation: cloudDrift 30s linear infinite;
+    }
+
+    @keyframes cloudDrift {
+      0% { transform: translateX(-50%); }
+      100% { transform: translateX(230%); }
+    }
+
+    .w-drop {
+      position: absolute;
+      top: -12%;
+      width: 1.5px;
+      height: 12px;
+      background: linear-gradient(rgba(150, 190, 255, 0), rgba(150, 190, 255, 0.55));
+      border-radius: 1px;
+      animation: rainFall linear infinite;
+    }
+
+    @keyframes rainFall {
+      0% { transform: translateY(-10%); }
+      100% { transform: translateY(1120%); }
+    }
+
+    .w-flake {
+      position: absolute;
+      top: -8%;
+      color: rgba(255, 255, 255, 0.75);
+      animation: snowFall linear infinite;
+    }
+
+    @keyframes snowFall {
+      0% { transform: translate(0, -10%) rotate(0deg); }
+      100% { transform: translate(18px, 1150%) rotate(180deg); }
+    }
+
+    .w-fog {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(180, 190, 205, 0.04), rgba(180, 190, 205, 0.16));
+      animation: fogPulse 8s ease-in-out infinite;
+    }
+
+    @keyframes fogPulse {
+      0%, 100% { opacity: 0.55; }
+      50% { opacity: 0.9; }
+    }
+
+    @keyframes stormFlash {
+      0%, 92%, 100% { opacity: 0; }
+      94% { opacity: 0.35; }
+      96% { opacity: 0.08; }
+      98% { opacity: 0.28; }
+    }
+
     .mascot-wrap {
       width: 56%;
       max-width: 205px;
@@ -491,8 +583,10 @@
   <button class="mic-fab" id="micFab" onclick="simulateTalk()" title="말 걸기">🎙️</button>
   <button class="mode-toggle" id="modeToggle" onclick="toggleCleanMode()" title="메뉴 열기/닫기">⚙<span id="pcLiveDot" style="position:absolute;bottom:3px;right:3px;width:7px;height:7px;border-radius:50%;background:#666;border:1px solid #000;"></span></button>
   <div class="cover-stage" id="stage">
+    <div class="weather-layer" id="weatherLayer"></div>
     <div class="status-strip">
       <span class="badge" id="stateBadge">● 대기 중</span>
+      <span class="badge" id="weatherBadge" style="display:none;">🌤️ --°</span>
       <span id="batteryText">⚡ 테스트 대기</span>
     </div>
 
@@ -644,6 +738,7 @@
         <button class="action-btn" onclick="toggleGame(true)">🎮 미니게임</button>
         <button class="action-btn" id="soundBtn" onclick="toggleSound()">🔊 효과음</button>
         <button class="action-btn" id="camBtn" onclick="toggleCameraGaze()">📷 시선 추적</button>
+        <button class="action-btn" id="weatherBtn" onclick="toggleWeather()">🌦️ 날씨 효과</button>
       </div>
       <div id="camPreviewWrap" style="display:none;margin-top:8px;align-items:center;gap:10px;font-size:11px;color:#b8b8c2;">
         <video id="camPreviewVideo" autoplay playsinline muted style="width:68px;height:52px;border-radius:8px;object-fit:cover;border:1px solid #35353d;background:#000;"></video>
@@ -951,6 +1046,130 @@
 
     function toggleCleanMode() {
       document.body.classList.toggle('clean-mode');
+    }
+
+    // ── 실제 날씨 연동 (Open-Meteo · 대구 유천동) ──
+    const WEATHER_LAT = 35.8532;
+    const WEATHER_LON = 128.5255;
+    const WEATHER_NAMES = {
+      0: '맑음', 1: '대체로 맑음', 2: '구름 조금', 3: '흐림',
+      45: '안개', 48: '안개',
+      51: '이슬비', 53: '이슬비', 55: '이슬비', 56: '어는 이슬비', 57: '어는 이슬비',
+      61: '비', 63: '비', 65: '강한 비', 66: '어는 비', 67: '어는 비',
+      71: '눈', 73: '눈', 75: '많은 눈', 77: '눈',
+      80: '소나기', 81: '소나기', 82: '강한 소나기',
+      85: '소나기 눈', 86: '많은 눈',
+      95: '천둥번개', 96: '천둥번개', 99: '천둥번개'
+    };
+
+    let weatherOn = localStorage.getItem('claude_pet_weather') !== 'off';
+
+    function weatherKind(code) {
+      if (code === 0 || code === 1) return 'clear';
+      if (code === 2 || code === 3) return 'cloudy';
+      if (code === 45 || code === 48) return 'fog';
+      if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return 'rain';
+      if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
+      if (code >= 95) return 'storm';
+      return 'cloudy';
+    }
+
+    function renderWeather(kind) {
+      const layer = document.getElementById('weatherLayer');
+      if (!layer) return;
+      layer.innerHTML = '';
+      layer.classList.toggle('on', weatherOn);
+      if (!weatherOn) return;
+
+      if (kind === 'clear') {
+        const sun = document.createElement('div');
+        sun.className = 'w-sun';
+        layer.appendChild(sun);
+      } else if (kind === 'cloudy' || kind === 'fog') {
+        for (let i = 0; i < 3; i++) {
+          const c = document.createElement('div');
+          c.className = 'w-cloud';
+          c.style.top = (14 + i * 26) + '%';
+          c.style.animationDuration = (28 + i * 9) + 's';
+          c.style.animationDelay = (-i * 11) + 's';
+          layer.appendChild(c);
+        }
+        if (kind === 'fog') {
+          const f = document.createElement('div');
+          f.className = 'w-fog';
+          layer.appendChild(f);
+        }
+      } else if (kind === 'rain' || kind === 'storm') {
+        for (let i = 0; i < 26; i++) {
+          const d = document.createElement('div');
+          d.className = 'w-drop';
+          d.style.left = (Math.random() * 100).toFixed(2) + '%';
+          d.style.animationDuration = (0.7 + Math.random() * 0.6).toFixed(2) + 's';
+          d.style.animationDelay = (-Math.random() * 2).toFixed(2) + 's';
+          d.style.opacity = (0.3 + Math.random() * 0.45).toFixed(2);
+          layer.appendChild(d);
+        }
+        if (kind === 'storm') {
+          const flash = document.createElement('div');
+          flash.className = 'w-fog';
+          flash.style.background = 'rgba(205, 220, 255, 0.5)';
+          flash.style.animation = 'stormFlash 9s linear infinite';
+          layer.appendChild(flash);
+        }
+      } else if (kind === 'snow') {
+        for (let i = 0; i < 18; i++) {
+          const s = document.createElement('div');
+          s.className = 'w-flake';
+          s.textContent = '❄';
+          s.style.left = (Math.random() * 100).toFixed(2) + '%';
+          s.style.fontSize = (7 + Math.random() * 7).toFixed(1) + 'px';
+          s.style.animationDuration = (5 + Math.random() * 5).toFixed(2) + 's';
+          s.style.animationDelay = (-Math.random() * 6).toFixed(2) + 's';
+          layer.appendChild(s);
+        }
+      }
+    }
+
+    async function loadWeather() {
+      try {
+        const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${WEATHER_LAT}&longitude=${WEATHER_LON}&current=temperature_2m,weather_code&timezone=Asia%2FSeoul`);
+        const data = await res.json();
+        const code = data?.current?.weather_code;
+        const temp = data?.current?.temperature_2m;
+        const kind = weatherKind(code);
+        const icon = kind === 'clear' ? '☀️' : kind === 'cloudy' ? '☁️' : kind === 'fog' ? '🌫️' : kind === 'rain' ? '🌧️' : kind === 'snow' ? '❄️' : kind === 'storm' ? '⛈️' : '☁️';
+        const badge = document.getElementById('weatherBadge');
+        if (badge) {
+          badge.textContent = `${icon} ${Math.round(temp)}°`;
+          badge.title = (WEATHER_NAMES[code] || '날씨') + ' · 대구 유천동';
+          badge.style.display = 'inline-flex';
+        }
+        renderWeather(kind);
+      } catch (e) {
+        const layer = document.getElementById('weatherLayer');
+        if (layer) layer.classList.remove('on');
+      }
+    }
+
+    function updateWeatherBtn() {
+      const btn = document.getElementById('weatherBtn');
+      if (!btn) return;
+      btn.textContent = weatherOn ? '🌦️ 날씨 효과 켜짐' : '🌦️ 날씨 효과 꺼짐';
+      btn.classList.toggle('on', weatherOn);
+    }
+
+    function toggleWeather() {
+      weatherOn = !weatherOn;
+      localStorage.setItem('claude_pet_weather', weatherOn ? 'on' : 'off');
+      updateWeatherBtn();
+      beep(weatherOn ? 700 : 420, 0.06);
+      if (weatherOn) {
+        showSpeech('날씨 효과 ON! 지금 대구 날씨를 화면에 띄울게요 🌦️', 2200);
+        loadWeather();
+      } else {
+        showSpeech('날씨 효과를 껐어요 ☁️', 1800);
+        renderWeather('cloudy');
+      }
     }
 
     function renderPills() {
@@ -1902,6 +2121,11 @@
     }
     document.getElementById('soundStatus').textContent = soundOn ? '소리 켜짐' : '무음';
     document.getElementById('soundBtn').classList.toggle('on', soundOn);
+    updateWeatherBtn();
+    if (weatherOn) {
+      loadWeather();
+      setInterval(loadWeather, 30 * 60 * 1000);
+    }
   </script>
 </body>
 </html>
