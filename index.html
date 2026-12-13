@@ -360,15 +360,9 @@
 
     .acc-img.on { display: block; }
 
-    #accHeadset {
-      width: 42%;
-      top: 6%;
-      transform: translateX(-50%);
-    }
-
     #accSanta {
-      width: 31%;
-      top: -5%;
+      width: 40%;
+      top: -12%;
       left: 49%;
       transform: translateX(-50%) rotate(-6deg);
     }
@@ -740,7 +734,7 @@
         <button class="pill" data-mcolor="santa" onclick="setMuseColor('santa')">🎅 산타 뮤즈</button>
       </div>
       <div class="pill-grid" id="accPills" style="margin-bottom:6px;">
-        <button class="pill" data-acc="headset" onclick="toggleAcc('headset')">🎧 헤드셋 (핑크)</button>
+        <button class="pill" data-acc="santa" onclick="toggleAcc('santa')">🎅 산타모자</button>
         <button class="pill" data-acc="umbrella" onclick="toggleAcc('umbrella')">☔ 우산</button>
       </div>
       <div class="pill-grid" id="umbAutoPills" style="margin-bottom:6px;">
@@ -959,7 +953,7 @@
     }
 
     // ── 액세서리 (심즈 옷 갈아입히기) ──
-    const ACC_IDS = ['headset', 'santa', 'umbrella'];
+    const ACC_IDS = ['santa', 'umbrella'];
     let currentAcc = [];
     try {
       const saved = JSON.parse(localStorage.getItem('claude_pet_acc') || '[]');
@@ -989,9 +983,8 @@
         const el = document.getElementById('acc' + name.charAt(0).toUpperCase() + name.slice(1));
         if (!el) return;
         let visible = currentAcc.includes(name) || (name === 'umbrella' && umbAuto && isRaining());
-        // 크림·산타 베이스는 헤드셋/모자가 원래 코디에 포함되어 있어 겹치지 않게 숨긴다
-        if (name === 'headset' && currentMuseColor !== 'pink') visible = false;
-        if (name === 'santa' && currentMuseColor !== 'pink') visible = false;
+        // 산타 뮤즈 베이스는 모자가 이미 포함되어 있어 겹치지 않게 숨긴다
+        if (name === 'santa' && currentMuseColor === 'santa') visible = false;
         el.classList.toggle('on', visible);
       });
       document.querySelectorAll('#accPills .pill').forEach(btn => {
