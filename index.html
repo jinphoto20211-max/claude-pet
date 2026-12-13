@@ -955,6 +955,8 @@
       return santaRainy() ? 'santa-umbrella-open.png?v=77' : 'santa-open.png?v=77';
     }
 
+    ['santa-open.png?v=77','santa-closed.png?v=77','santa-umbrella-open.png?v=77','santa-umbrella-closed-a.png?v=77'].forEach(src => { const im = new Image(); im.src = src; });
+
     let santaBlinkTimer = null;
     let santaClosedTimer = null;
 
