@@ -551,7 +551,7 @@
 
   <div class="controls">
     <div class="card">
-      <div class="card-title"><span>화면 스타일 · v3.5</span></div>
+      <div class="card-title"><span>화면 스타일 · v3.6</span></div>
       <div class="pill-grid" id="viewPills">
         <button class="pill active" data-view="figure" onclick="setViewMode('figure')">🧡 3D 피규어</button>
         <button class="pill" data-view="face" onclick="setViewMode('face')">🖥️ 꽉 찬 얼굴</button>
@@ -981,6 +981,9 @@
     let wakeActive = false;
     let wakeRec = null;
     let wakePaused = false;
+    let lastWakeHit = 0;
+    let awaitingCommand = false;
+    let cmdTimer = null;
 
     let wakeSoundType = localStorage.getItem('claude_pet_wake_sound') || 'chime_voice';
 
@@ -1069,36 +1072,35 @@
         wakeRec.lang = 'ko-KR';
         wakeRec.continuous = false;
         wakeRec.interimResults = true;
-        let awaitingCommand = false;
-        let cmdTimer = null;
-        let lastWakeHit = 0;
 
         wakeRec.onstart = () => {
-          if (st) st.textContent = '👂 마이크 대기 중... ("클로드"라고 불러보세요)';
+          if (st) st.textContent = awaitingCommand ? '🎙️ 명령 듣는 중...' : '👂 마이크 대기 중... ("클로드"라고 불러보세요)';
         };
 
         wakeRec.onresult = async (ev) => {
+          if (Date.now() - lastWakeHit < 1400) return;
           const res = ev.results[ev.results.length - 1];
           if (!res) return;
           const said = (res[0].transcript || '').trim();
           if (!said) return;
           if (st) st.textContent = '👂 들림: "' + said + '"';
 
-          const wakeRegex = /(클\s*로\s*드|클\s*로\s*즈|글\s*로\s*드|플\s*로\s*드|클\s*라\s*우\s*드|claude)(야|아|님)?/i;
+          const wakeRegex = /(클\s*로\s*드|글\s*로\s*드|플\s*로\s*드|claude)(야|아|님)?/i;
 
           if (awaitingCommand) {
             if (!res.isFinal) return;
             awaitingCommand = false;
             clearTimeout(cmdTimer);
+            lastWakeHit = Date.now();
             wakePaused = true;
             try { wakeRec.stop(); } catch(e) {}
             await askMiniPc(said);
-            setTimeout(() => { wakePaused = false; startWakeLoop(); }, 2500);
+            setTimeout(() => { wakePaused = false; startWakeLoop(); }, 3000);
             return;
           }
 
           const m = said.match(wakeRegex);
-          if (m && Date.now() - lastWakeHit > 3000) {
+          if (m && Date.now() - lastWakeHit > 4500) {
             const rest = said.slice(m.index + m[0].length).replace(/^[,\s]+/, '').trim();
             if (res.isFinal && rest.length >= 2) {
               lastWakeHit = Date.now();
@@ -1107,7 +1109,7 @@
               wakePaused = true;
               try { wakeRec.stop(); } catch(e) {}
               await askMiniPc(rest);
-              setTimeout(() => { wakePaused = false; startWakeLoop(); }, 2500);
+              setTimeout(() => { wakePaused = false; startWakeLoop(); }, 3000);
             } else if (!rest || !res.isFinal) {
               lastWakeHit = Date.now();
               playWakeChime();
