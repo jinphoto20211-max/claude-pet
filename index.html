@@ -551,7 +551,7 @@
 
   <div class="controls">
     <div class="card">
-      <div class="card-title"><span>화면 스타일 · v4.3</span></div>
+      <div class="card-title"><span>화면 스타일 · v4.4</span></div>
       <div class="pill-grid" id="viewPills">
         <button class="pill active" data-view="figure" onclick="setViewMode('figure')">🧡 3D 피규어</button>
         <button class="pill" data-view="face" onclick="setViewMode('face')">🖥️ 꽉 찬 얼굴</button>
@@ -1211,37 +1211,78 @@
           if (st) st.textContent = `✨ 호출됨! (${keyword} ${(score*100).toFixed(0)}%)`;
           try { await owwEngine.stop(); } catch(e) {}
           await playWakeChime();
-          setTimeout(() => {
-            const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-            if (!SR) {
-              if (wakeActive) owwEngine.start().catch(() => {});
-              return;
-            }
-            const rec = new SR();
-            rec.lang = 'ko-KR';
-            rec.interimResults = false;
+          setTimeout(async () => {
             setState('listening');
             showSpeech('네? 말씀하세요 🎙️', 5000);
-            let answered = false;
-            rec.onresult = async (ev) => {
-              answered = true;
-              const txt = (ev.results[0][0].transcript || '').trim();
-              if (txt) await askMiniPc(txt);
-              setTimeout(() => { if (wakeActive) owwEngine.start().catch(() => {}); }, 2500);
-            };
-            rec.onerror = () => {
-              if (!answered) {
-                setState(localStorage.getItem('claude_pet_state') || 'idle');
-                if (wakeActive) owwEngine.start().catch(() => {});
-              }
-            };
-            rec.onend = () => {
-              if (!answered && wakeActive) {
-                setState(localStorage.getItem('claude_pet_state') || 'idle');
-                owwEngine.start().catch(() => {});
-              }
-            };
-            rec.start();
+            try {
+              const qStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+              const AC = window.AudioContext || window.webkitAudioContext;
+              const qCtx = new AC();
+              const qSrc = qCtx.createMediaStreamSource(qStream);
+              const qAna = qCtx.createAnalyser();
+              qAna.fftSize = 1024;
+              qSrc.connect(qAna);
+              const qBuf = new Float32Array(qAna.fftSize);
+              const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
+              const qRec = new MediaRecorder(qStream, { mimeType: mime });
+              const qChunks = [];
+              qRec.ondataavailable = (e) => { if (e.data && e.data.size > 0) qChunks.push(e.data); };
+              const startedAt = Date.now();
+              let lastLoud = Date.now();
+              let heardSpeech = false;
+              qRec.start();
+              await new Promise((resolve) => {
+                const iv = setInterval(() => {
+                  qAna.getFloatTimeDomainData(qBuf);
+                  let sum = 0;
+                  for (let i = 0; i < qBuf.length; i++) sum += qBuf[i] * qBuf[i];
+                  const rms = Math.sqrt(sum / qBuf.length);
+                  const now = Date.now();
+                  if (rms > 0.02) { lastLoud = now; heardSpeech = true; }
+                  if ((heardSpeech && now - lastLoud > 1100) || now - startedAt > 5000) {
+                    clearInterval(iv);
+                    resolve();
+                  }
+                }, 80);
+              });
+              qRec.onstop = async () => {
+                qStream.getTracks().forEach(t => t.stop());
+                try { qCtx.close(); } catch(e) {}
+                const blob = new Blob(qChunks, { type: mime });
+                if (heardSpeech && blob.size > 1500) {
+                  setState('thinking');
+                  showSpeech('생각 중...', 10000);
+                  const b64 = await new Promise((res, rej) => {
+                    const r = new FileReader();
+                    r.onload = () => res((r.result || '').toString().split(',')[1] || '');
+                    r.onerror = rej;
+                    r.readAsDataURL(blob);
+                  });
+                  try {
+                    const resp = await fetch(PET_BRIDGE_URL + '/pet/listen', {
+                      method: 'POST',
+                      headers: { 'Authorization': 'Bearer ' + getBridgeToken(), 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ audioBase64: b64, mimeType: mime, skipWakeCheck: true })
+                    });
+                    if (resp.ok) {
+                      const d = await resp.json();
+                      const rep = d.reply || '응답했어요!';
+                      const dur = Math.min(8000, Math.max(2600, rep.length * 110));
+                      setState('talking', dur);
+                      showSpeech(rep, dur);
+                      await speakKorean(rep, d.audioBase64 || null);
+                    }
+                  } catch (e) {}
+                } else {
+                  setState(localStorage.getItem('claude_pet_state') || 'idle');
+                }
+                setTimeout(() => { if (wakeActive) owwEngine.start().catch(() => {}); }, 2200);
+              };
+              qRec.stop();
+            } catch (e) {
+              setState(localStorage.getItem('claude_pet_state') || 'idle');
+              if (wakeActive) owwEngine.start().catch(() => {});
+            }
           }, 550);
         });
         await owwEngine.start();
