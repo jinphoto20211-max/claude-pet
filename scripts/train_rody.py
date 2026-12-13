@@ -229,6 +229,7 @@ async def main():
         input_names=["input"],
         output_names=["output"],
         opset_version=13,
+        dynamo=False,
     )
     print(f"Saved {out_onnx} ({os.path.getsize(out_onnx)} bytes)")
 
