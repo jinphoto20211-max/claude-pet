@@ -551,7 +551,7 @@
 
   <div class="controls">
     <div class="card">
-      <div class="card-title"><span>화면 스타일 · v3.3</span></div>
+      <div class="card-title"><span>화면 스타일 · v3.4</span></div>
       <div class="pill-grid" id="viewPills">
         <button class="pill active" data-view="figure" onclick="setViewMode('figure')">🧡 3D 피규어</button>
         <button class="pill" data-view="face" onclick="setViewMode('face')">🖥️ 꽉 찬 얼굴</button>
@@ -575,7 +575,7 @@
         <button class="action-btn" onclick="triggerTumble()">🌀 흔들기</button>
         <button class="action-btn" id="chargeBtn" onclick="toggleCharge()">⚡ 충전 모션</button>
         <button class="action-btn" onclick="simulateTalk()">🎙️ 말 걸기</button>
-        <button class="action-btn" onclick="enableMotion()">📱 센서 켜기</button>
+        <button class="action-btn" id="motionBtn" onclick="enableMotion()">📱 센서 켜기</button>
         <button class="action-btn" onclick="toggleGame(true)">🎮 미니게임</button>
         <button class="action-btn" id="soundBtn" onclick="toggleSound()">🔊 효과음</button>
         <button class="action-btn" id="camBtn" onclick="toggleCameraGaze()">📷 시선 추적</button>
@@ -1013,11 +1013,15 @@
       try {
         wakeRec = new SR();
         wakeRec.lang = 'ko-KR';
-        wakeRec.continuous = true;
+        wakeRec.continuous = false;
         wakeRec.interimResults = true;
         let awaitingCommand = false;
         let cmdTimer = null;
         let lastWakeHit = 0;
+
+        wakeRec.onstart = () => {
+          if (st) st.textContent = '👂 마이크 대기 중... ("클로드"라고 불러보세요)';
+        };
 
         wakeRec.onresult = async (ev) => {
           const res = ev.results[ev.results.length - 1];
@@ -1070,17 +1074,21 @@
           }
         };
         wakeRec.onerror = (err) => {
-          if (err && (err.error === 'not-allowed' || err.error === 'service-not-allowed')) {
+          const code = err ? err.error : 'unknown';
+          if (code === 'not-allowed' || code === 'service-not-allowed') {
             wakeActive = false;
             localStorage.setItem('claude_pet_wake', 'off');
             document.getElementById('wakeBtn').classList.remove('on');
             document.getElementById('micFab').classList.remove('active');
             showSpeech('마이크 권한을 허용해 주세요! (폰 펴고 크롬에서 허용)', 3400);
-            if (st) st.textContent = '❌ 마이크 권한 거부됨 (' + err.error + ')';
+            if (st) st.textContent = '❌ 마이크 권한 거부됨 (' + code + ')';
             return;
           }
+          if (st && code !== 'no-speech' && code !== 'aborted') {
+            st.textContent = '⚠️ 음성 인식 오류: ' + code;
+          }
           if (wakeActive && !wakePaused) {
-            setTimeout(startWakeLoop, 1000);
+            setTimeout(startWakeLoop, 800);
           }
         };
         wakeRec.start();
@@ -1092,18 +1100,20 @@
     let lastShake = 0;
     let prevAcc = { x: 0, y: 0, z: 0 };
 
-    function enableMotion() {
+    function enableMotion(silent = false) {
+      const btn = document.getElementById('motionBtn');
+      if (motionBound && !silent && localStorage.getItem('claude_pet_motion') === 'on') {
+        localStorage.setItem('claude_pet_motion', 'off');
+        if (btn) btn.classList.remove('on');
+        showSpeech('흔들기 센서를 껐어요 📱', 1600);
+        return;
+      }
       const startCheck = () => {
         bindMotion();
-        if (sensorReceived) {
-          showSpeech('자이로·흔들기 센서 작동 중! 폰을 기울여 보세요 📱', 2200);
-        } else {
-          showSpeech('센서 연결 중... 폰을 흔들거나 기울여 보세요 📱', 2000);
-          setTimeout(() => {
-            if (!sensorReceived) {
-              showSpeech('이 앱 웹뷰에서는 자이로 센서가 제한될 수 있어요 😅 (흔들기 버튼 사용 가능!)', 3200);
-            }
-          }, 1600);
+        localStorage.setItem('claude_pet_motion', 'on');
+        if (btn) btn.classList.add('on');
+        if (!silent) {
+          showSpeech('흔들기 센서 ON! 폰을 흔들어 보세요 📱', 2200);
         }
       };
 
@@ -1478,6 +1488,9 @@
     renderPills();
     setOutfit(currentOutfit);
     setState(savedState);
+    if (localStorage.getItem('claude_pet_motion') === 'on') {
+      enableMotion(true);
+    }
     if (localStorage.getItem('claude_pet_cam') === 'on') {
       toggleCameraGaze();
     }
