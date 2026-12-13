@@ -443,7 +443,7 @@
 </head>
 <body class="clean-mode">
   <button class="mic-fab" id="micFab" onclick="simulateTalk()" title="말 걸기">🎙️</button>
-  <button class="mode-toggle" id="modeToggle" onclick="toggleCleanMode()" title="메뉴 열기/닫기">⚙</button>
+  <button class="mode-toggle" id="modeToggle" onclick="toggleCleanMode()" title="메뉴 열기/닫기">⚙<span id="pcLiveDot" style="position:absolute;bottom:3px;right:3px;width:7px;height:7px;border-radius:50%;background:#666;border:1px solid #000;"></span></button>
   <div class="cover-stage" id="stage">
     <div class="status-strip">
       <span class="badge" id="stateBadge">● 대기 중</span>
@@ -551,7 +551,7 @@
 
   <div class="controls">
     <div class="card">
-      <div class="card-title"><span>화면 스타일 · v4.0</span></div>
+      <div class="card-title"><span>화면 스타일 · v4.1</span></div>
       <div class="pill-grid" id="viewPills">
         <button class="pill active" data-view="figure" onclick="setViewMode('figure')">🧡 3D 피규어</button>
         <button class="pill" data-view="face" onclick="setViewMode('face')">🖥️ 꽉 찬 얼굴</button>
@@ -876,28 +876,35 @@
       }
     }
 
-    async function checkMiniPcStatus() {
+    async function checkMiniPcStatus(silent = false) {
       const tok = getBridgeToken();
       const st = document.getElementById('bridgeStatusText');
+      const dot = document.getElementById('pcLiveDot');
       if (!tok) {
-        st.textContent = '⚠️ 먼저 C:\\minipc\\secrets\\pet-bridge-token.txt 값을 저장해 주세요.';
+        if (dot) dot.style.background = '#666';
+        if (!silent && st) st.textContent = '⚠️ 먼저 C:\\minipc\\secrets\\pet-bridge-token.txt 값을 저장해 주세요.';
         return;
       }
-      st.textContent = '📡 미니PC 연결 확인 중...';
+      if (!silent && st) st.textContent = '📡 미니PC 연결 확인 중...';
       try {
         const res = await fetch(PET_BRIDGE_URL + '/pet/status', {
           headers: { 'Authorization': 'Bearer ' + tok }
         });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
-        const ram = data.freeRamGb || data.ramFree || '?';
+        const ram = data.freeRamGb || data.ramFree || (data.memory && data.memory.free) || '?';
+        const disk = data.freeDiskGb || data.diskFree || (data.disk && data.disk.free) || '';
         const unread = data.unreadCount ?? data.unread ?? 0;
-        st.textContent = `✅ 미니PC 연결됨! (안 읽은 편지 ${unread}통 · 여유 RAM ${ram})`;
-        setState('happy', 1800);
-        showSpeech('집 미니PC 클로드랑 연결됐어요! 🧡', 2200);
-        beep(780, 0.06);
+        if (dot) dot.style.background = '#4ade80';
+        if (st) st.textContent = `🟢 미니PC 정상 작동 중! (편지 ${unread}통 · 여유 RAM ${ram}${disk ? ' · 디스크 ' + disk : ''})`;
+        if (!silent) {
+          setState('happy', 1800);
+          showSpeech('집 미니PC 정상 작동 중이에요! 🧡', 2200);
+          beep(780, 0.06);
+        }
       } catch (e) {
-        st.textContent = '❌ 연결 실패: 플립5 Tailscale 켜짐·토큰·미니PC 상태를 확인해 주세요 (' + e.message + ')';
+        if (dot) dot.style.background = '#f87171';
+        if (st) st.textContent = '🔴 미니PC 연결 안 됨 (' + e.message + ')';
       }
     }
 
@@ -959,8 +966,17 @@
       } catch (e) {}
     }
 
-    async function speakKorean(text, preAudioBase64 = null) {
-      if (!soundOn) return;
+    function cleanTextForTts(text) {
+      return (text || '')
+        .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{200D}]/gu, '')
+        .replace(/[*_`#~]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    async function speakKorean(rawText, preAudioBase64 = null) {
+      const text = cleanTextForTts(rawText);
+      if (!soundOn || !text) return;
       if (currentAudioEl) { try { currentAudioEl.pause(); } catch(e) {} currentAudioEl = null; }
       if (preAudioBase64) {
         try {
@@ -1706,7 +1722,9 @@
     const savedBridgeTok = getBridgeToken();
     if (savedBridgeTok) {
       document.getElementById('bridgeTokenInput').value = savedBridgeTok;
-      document.getElementById('bridgeStatusText').textContent = '✅ 토큰 저장됨 · 연결 확인을 눌러보세요!';
+      document.getElementById('bridgeStatusText').textContent = '✅ 토큰 저장됨 · 연결 확인 중...';
+      checkMiniPcStatus(true);
+      setInterval(() => checkMiniPcStatus(true), 60000);
       preloadNeTts();
     }
     document.getElementById('soundStatus').textContent = soundOn ? '소리 켜짐' : '무음';
