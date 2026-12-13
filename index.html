@@ -526,7 +526,7 @@
 
   <div class="controls">
     <div class="card">
-      <div class="card-title"><span>화면 스타일 · v2.4</span></div>
+      <div class="card-title"><span>화면 스타일 · v2.5</span></div>
       <div class="pill-grid" id="viewPills">
         <button class="pill active" data-view="figure" onclick="setViewMode('figure')">🧡 3D 피규어</button>
         <button class="pill" data-view="face" onclick="setViewMode('face')">🖥️ 꽉 찬 얼굴</button>
@@ -554,6 +554,10 @@
         <button class="action-btn" onclick="toggleGame(true)">🎮 미니게임</button>
         <button class="action-btn" id="soundBtn" onclick="toggleSound()">🔊 효과음</button>
         <button class="action-btn" id="camBtn" onclick="toggleCameraGaze()">📷 시선 추적</button>
+      </div>
+      <div id="camPreviewWrap" style="display:none;margin-top:8px;align-items:center;gap:10px;font-size:11px;color:#b8b8c2;">
+        <video id="camPreviewVideo" autoplay playsinline muted style="width:68px;height:52px;border-radius:8px;object-fit:cover;border:1px solid #35353d;background:#000;"></video>
+        <span id="camDebugText">카메라 대기 중...</span>
       </div>
     </div>
 
@@ -862,7 +866,7 @@
         const delta = Math.abs(x - prevAcc.x) + Math.abs(y - prevAcc.y) + Math.abs(z - prevAcc.z);
         const mag = Math.abs(x) + Math.abs(y) + Math.abs(z);
         prevAcc = { x, y, z };
-        if ((delta > 8.5 || mag > 18.5) && Date.now() - lastShake > 1400) {
+        if ((delta > 4.5 || mag > 15.5) && Date.now() - lastShake > 1200) {
           lastShake = Date.now();
           triggerTumble();
         }
@@ -988,11 +992,14 @@
 
     async function toggleCameraGaze() {
       const btn = document.getElementById('camBtn');
+      const wrap = document.getElementById('camPreviewWrap');
+      const dbg = document.getElementById('camDebugText');
       if (camGazeActive) {
         camGazeActive = false;
         clearInterval(camTimer);
         if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
         btn.classList.remove('on');
+        if (wrap) wrap.style.display = 'none';
         camEyeX = 0; camEyeY = 0;
         showSpeech('카메라 시선 추적을 껐어요 📷', 1800);
         return;
@@ -1006,11 +1013,13 @@
           video: { facingMode: { ideal: 'environment' }, width: { ideal: 160 }, height: { ideal: 120 } },
           audio: false
         });
-        const video = document.createElement('video');
+        const video = document.getElementById('camPreviewVideo') || document.createElement('video');
         video.playsInline = true;
         video.muted = true;
         video.srcObject = camStream;
         await video.play();
+        if (wrap) wrap.style.display = 'flex';
+        if (dbg) dbg.textContent = '👀 카메라 켜짐! 손이나 얼굴을 움직여 보세요';
 
         const canvas = document.createElement('canvas');
         canvas.width = 48; canvas.height = 36;
@@ -1032,20 +1041,22 @@
               for (let x = 0; x < 48; x++) {
                 const i = (y * 48 + x) * 4;
                 const diff = Math.abs(cur[i] - prevData[i]) + Math.abs(cur[i+1] - prevData[i+1]) + Math.abs(cur[i+2] - prevData[i+2]);
-                if (diff > 68) {
+                if (diff > 36) {
                   sumX += x; sumY += y; count++;
                 }
               }
             }
-            if (count > 12) {
+            if (count > 6) {
               const cx = (sumX / count) / 48;
               const cy = (sumY / count) / 36;
-              camEyeX = Math.max(-11, Math.min(11, (0.5 - cx) * 26));
-              camEyeY = Math.max(-7, Math.min(7, (cy - 0.5) * 18));
+              camEyeX = Math.max(-15, Math.min(15, (0.5 - cx) * 34));
+              camEyeY = Math.max(-9, Math.min(9, (cy - 0.5) * 22));
               camLastMotionAt = performance.now();
-            } else if (performance.now() - camLastMotionAt > 2000) {
+              if (dbg) dbg.textContent = `✅ 움직임 감지 (${count}px) · 시선 (${camEyeX.toFixed(0)}, ${camEyeY.toFixed(0)})`;
+            } else if (performance.now() - camLastMotionAt > 1800) {
               camEyeX *= 0.85;
               camEyeY *= 0.85;
+              if (dbg) dbg.textContent = '👀 카메라 켜짐 (움직임 대기 중)';
             }
           }
           prevData = new Uint8ClampedArray(cur);
@@ -1123,6 +1134,10 @@
       }
 
       mascotWrap.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) rotate(${(rot + idleTilt).toFixed(1)}deg)`;
+      const faceFullEl = document.getElementById('faceFullWrap');
+      if (faceFullEl) {
+        faceFullEl.style.transform = `translate(${(px * 0.5).toFixed(1)}px, ${(py * 0.5).toFixed(1)}px) rotate(${(rot + idleTilt).toFixed(1)}deg)`;
+      }
       const velEyeX = Math.max(-6, Math.min(6, vx * 1.3));
       const velEyeY = Math.max(-4, Math.min(4, vy * 0.6));
       const targetEX = Math.abs(vx) > 0.3 || Math.abs(vy) > 0.3 ? velEyeX : (camGazeActive ? camEyeX : eyeTargetX);
