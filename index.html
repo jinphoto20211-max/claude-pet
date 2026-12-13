@@ -551,7 +551,7 @@
 
   <div class="controls">
     <div class="card">
-      <div class="card-title"><span>화면 스타일 · v4.4</span></div>
+      <div class="card-title"><span>화면 스타일 · v4.5</span></div>
       <div class="pill-grid" id="viewPills">
         <button class="pill active" data-view="figure" onclick="setViewMode('figure')">🧡 3D 피규어</button>
         <button class="pill" data-view="face" onclick="setViewMode('face')">🖥️ 꽉 찬 얼굴</button>
@@ -1200,7 +1200,7 @@
             baseAssetUrl: './oww/models',
             ortWasmPath: 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/',
             keywords: ['hey_jarvis'],
-            detectionThreshold: 0.45,
+            detectionThreshold: 0.22,
             cooldownMs: 3500
           });
           await owwEngine.load();
