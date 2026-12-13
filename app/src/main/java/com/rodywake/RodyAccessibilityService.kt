@@ -41,6 +41,7 @@ class RodyAccessibilityService : AccessibilityService() {
     private var nonAuraCount = 0
     private var sawAudioInCall = false
     private var lastMuseDisplayId = Display.DEFAULT_DISPLAY
+    private var lastMaximizeClickAt = 0L
 
     private fun isAudioInCall(): Boolean {
         val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
@@ -48,6 +49,7 @@ class RodyAccessibilityService : AccessibilityService() {
     }
 
     private fun getMuseRootAndDisplay(): Pair<AccessibilityNodeInfo, Int>? {
+        val candidates = mutableListOf<Pair<AccessibilityNodeInfo, Int>>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val allWins = windowsOnAllDisplays
             for (i in 0 until allWins.size()) {
@@ -56,8 +58,7 @@ class RodyAccessibilityService : AccessibilityService() {
                 for (w in winList) {
                     val r = w.root ?: continue
                     if (r.packageName?.toString() == "com.facebook.aura") {
-                        lastMuseDisplayId = dId
-                        return Pair(r, dId)
+                        candidates.add(Pair(r, dId))
                     }
                 }
             }
@@ -69,10 +70,45 @@ class RodyAccessibilityService : AccessibilityService() {
             } else {
                 Display.DEFAULT_DISPLAY
             }
-            lastMuseDisplayId = dId
-            return Pair(r, dId)
+            candidates.add(Pair(r, dId))
         }
-        return null
+        if (candidates.isEmpty()) return null
+
+        // 통화 중이면 '통화 종료' 노드가 있는 창을, 아니면 켜져 있는 디스플레이의 창을 우선!
+        val dm = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+        val inCall = isAudioInCall()
+        var best: Pair<AccessibilityNodeInfo, Int>? = null
+        var bestScore = -1
+        for (c in candidates) {
+            var score = 0
+            if (inCall && findEndCallIn(c.first)) score += 100
+            val state = dm?.getDisplay(c.second)?.state
+            if (state == Display.STATE_ON) score += 10
+            if (score > bestScore) {
+                bestScore = score
+                best = c
+            }
+        }
+        best?.let { lastMuseDisplayId = it.second }
+        return best
+    }
+
+    private fun findEndCallIn(node: AccessibilityNodeInfo): Boolean {
+        if (node.isVisibleToUser) {
+            val combined = buildString {
+                append(node.contentDescription ?: "").append(" ")
+                append(node.text ?: "").append(" ")
+                append(node.viewIdResourceName ?: "")
+            }.lowercase()
+            if (combined.contains("end call") || combined.contains("end_call") || combined.contains("hang up") ||
+                combined.contains("hangup") || combined.contains("통화 종료") || combined.contains("전화 끊기") ||
+                combined.contains("끊기")) return true
+        }
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            if (findEndCallIn(child)) return true
+        }
+        return false
     }
 
     private fun resolveTargetDisplayId(): Int {
@@ -140,6 +176,7 @@ class RodyAccessibilityService : AccessibilityService() {
             return
         }
 
+        val inCall = isAudioInCall()
         val nodes = collectClickableNodes(root)
 
         // 1. 최대화 버튼이 이미 보이면 즉시 클릭하고 완료!
@@ -154,9 +191,16 @@ class RodyAccessibilityService : AccessibilityService() {
             callConfirmed = true
             chatReturnCount = 0
             nonAuraCount = 0
-            sawAudioInCall = isAudioInCall()
+            sawAudioInCall = inCall
+            lastMaximizeClickAt = System.currentTimeMillis()
             sendStatus("✅ 통화 + 최대화 완료!")
             if (monitoringCallEnd) scheduleCallEndCheck(2000L)
+            return
+        }
+
+        // 통화 중이거나 이미 통화가 시작됐으면 '통화' 버튼은 절대 다시 누르지 않는다!
+        if (inCall || callConfirmed) {
+            scheduleCheck(600L)
             return
         }
 
@@ -200,9 +244,9 @@ class RodyAccessibilityService : AccessibilityService() {
         // 1. 안드로이드 오디오가 통화 중(MODE_IN_COMMUNICATION / MODE_IN_CALL)이면 절대 펫 화면으로 넘어가지 않음!
         if (isAudioInCall()) {
             sawAudioInCall = true
-            getMuseRootAndDisplay()
             chatReturnCount = 0
             nonAuraCount = 0
+            keepMaximized()
             scheduleCallEndCheck(1000L)
             return
         }
@@ -279,6 +323,22 @@ class RodyAccessibilityService : AccessibilityService() {
 
         chatReturnCount = 0
         scheduleCallEndCheck(1200L)
+    }
+
+    private fun keepMaximized() {
+        // 통화 중에 채팅창(최소화된 통화)으로 되돌아가는 현상 방지 — 3초 쿨다운으로 다시 최대화!
+        val now = System.currentTimeMillis()
+        if (now - lastMaximizeClickAt < 3000L) return
+        val root = getMuseRootAndDisplay()?.first ?: return
+        if (!findEndCallIn(root)) return
+        val maxNode = findMatchingNode(
+            collectClickableNodes(root),
+            include = listOf("expand", "maximize", "fullscreen", "enlarge", "최대화", "전체화면", "확대", "크게"),
+            exclude = listOf("minimize", "collapse", "shrink", "축소", "최소화")
+        ) ?: return
+        maxNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        lastMaximizeClickAt = now
+        sendStatus("🔎 통화 화면 다시 최대화!")
     }
 
     private fun collectAllNodes(node: AccessibilityNodeInfo): List<AccessibilityNodeInfo> {
