@@ -551,7 +551,7 @@
 
   <div class="controls">
     <div class="card">
-      <div class="card-title"><span>화면 스타일 · v3.6</span></div>
+      <div class="card-title"><span>화면 스타일 · v3.7</span></div>
       <div class="pill-grid" id="viewPills">
         <button class="pill active" data-view="figure" onclick="setViewMode('figure')">🧡 3D 피규어</button>
         <button class="pill" data-view="face" onclick="setViewMode('face')">🖥️ 꽉 찬 얼굴</button>
@@ -610,6 +610,16 @@
         <button class="pill" data-ws="chime" onclick="setWakeSound('chime')">🔔 띠링♪만</button>
         <button class="pill" data-ws="r2d2" onclick="setWakeSound('r2d2')">🤖 뾰로롱</button>
         <button class="pill" data-ws="pop" onclick="setWakeSound('pop')">🫧 뽀용</button>
+      </div>
+      <div style="display:flex;gap:6px;margin-bottom:8px;">
+        <select id="ttsVoiceSelect" onchange="saveTtsVoice()" style="flex:1;background:#1e1e24;color:#fff;border:1px solid #35353d;border-radius:10px;padding:7px 8px;font-size:12px;">
+          <option value="">기본 한국어 목소리</option>
+        </select>
+        <select id="ttsPitchSelect" onchange="saveTtsPitch()" style="width:92px;background:#1e1e24;color:#fff;border:1px solid #35353d;border-radius:10px;padding:7px 6px;font-size:12px;">
+          <option value="1.0">기본 톤</option>
+          <option value="0.82">낮은 톤</option>
+          <option value="1.22">높은 톤</option>
+        </select>
       </div>
       <div class="memo-row">
         <input class="memo-input" type="text" id="askTextInput" placeholder="미니PC 클로드에게 직접 질문..." onkeydown="if(event.key==='Enter')askFromInput()" />
@@ -891,6 +901,40 @@
       }
     }
 
+    function populateKoreanVoices() {
+      if (!('speechSynthesis' in window)) return;
+      const sel = document.getElementById('ttsVoiceSelect');
+      if (!sel) return;
+      const voices = window.speechSynthesis.getVoices().filter(v => (v.lang || '').toLowerCase().startsWith('ko'));
+      const savedVoice = localStorage.getItem('claude_pet_tts_voice') || '';
+      sel.innerHTML = '<option value="">기본 한국어 목소리</option>';
+      voices.forEach((v, idx) => {
+        const opt = document.createElement('option');
+        opt.value = v.name;
+        opt.textContent = v.name.replace(/Microsoft |Google |Samsung /g, '') || ('한국어 ' + (idx + 1));
+        if (v.name === savedVoice) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      const pitchSel = document.getElementById('ttsPitchSelect');
+      if (pitchSel) pitchSel.value = localStorage.getItem('claude_pet_tts_pitch') || '1.0';
+    }
+
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = populateKoreanVoices;
+    }
+
+    function saveTtsVoice() {
+      const val = document.getElementById('ttsVoiceSelect').value;
+      localStorage.setItem('claude_pet_tts_voice', val);
+      speakKorean('안녕하세요, 클로드 펫 목소리예요!');
+    }
+
+    function saveTtsPitch() {
+      const val = document.getElementById('ttsPitchSelect').value;
+      localStorage.setItem('claude_pet_tts_pitch', val);
+      speakKorean('이 톤은 어떠세요?');
+    }
+
     function speakKorean(text) {
       if (!soundOn || !('speechSynthesis' in window)) return;
       try {
@@ -898,6 +942,12 @@
         const u = new SpeechSynthesisUtterance(text);
         u.lang = 'ko-KR';
         u.rate = 1.05;
+        u.pitch = parseFloat(localStorage.getItem('claude_pet_tts_pitch') || '1.0');
+        const wanted = localStorage.getItem('claude_pet_tts_voice') || '';
+        if (wanted) {
+          const v = window.speechSynthesis.getVoices().find(x => x.name === wanted);
+          if (v) u.voice = v;
+        }
         window.speechSynthesis.speak(u);
       } catch (e) {}
     }
@@ -1545,6 +1595,7 @@
     renderPills();
     setOutfit(currentOutfit);
     setState(savedState);
+    populateKoreanVoices();
     document.querySelectorAll('#wakeSoundPills .pill').forEach(p => {
       p.classList.toggle('active', p.dataset.ws === wakeSoundType);
     });
