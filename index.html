@@ -551,7 +551,7 @@
 
   <div class="controls">
     <div class="card">
-      <div class="card-title"><span>화면 스타일 · v3.2</span></div>
+      <div class="card-title"><span>화면 스타일 · v3.3</span></div>
       <div class="pill-grid" id="viewPills">
         <button class="pill active" data-view="figure" onclick="setViewMode('figure')">🧡 3D 피규어</button>
         <button class="pill" data-view="face" onclick="setViewMode('face')">🖥️ 꽉 찬 얼굴</button>
@@ -1009,22 +1009,27 @@
       if (!wakeActive || wakePaused) return;
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) return;
+      const st = document.getElementById('bridgeStatusText');
       try {
         wakeRec = new SR();
         wakeRec.lang = 'ko-KR';
         wakeRec.continuous = true;
-        wakeRec.interimResults = false;
+        wakeRec.interimResults = true;
         let awaitingCommand = false;
         let cmdTimer = null;
+        let lastWakeHit = 0;
 
         wakeRec.onresult = async (ev) => {
           const res = ev.results[ev.results.length - 1];
-          if (!res || !res.isFinal) return;
+          if (!res) return;
           const said = (res[0].transcript || '').trim();
           if (!said) return;
+          if (st) st.textContent = '👂 들림: "' + said + '"';
 
-          const wakeRegex = /(클로드|클로|글로드|클라우드)(야|아|님)?/;
+          const wakeRegex = /(클\s*로\s*드|클\s*로\s*즈|글\s*로\s*드|플\s*로\s*드|클\s*라\s*우\s*드|claude)(야|아|님)?/i;
+
           if (awaitingCommand) {
+            if (!res.isFinal) return;
             awaitingCommand = false;
             clearTimeout(cmdTimer);
             wakePaused = true;
@@ -1035,36 +1040,47 @@
           }
 
           const m = said.match(wakeRegex);
-          if (m) {
+          if (m && Date.now() - lastWakeHit > 3000) {
             const rest = said.slice(m.index + m[0].length).replace(/^[,\s]+/, '').trim();
-            if (rest.length >= 2) {
+            if (res.isFinal && rest.length >= 2) {
+              lastWakeHit = Date.now();
               beep(860, 0.06);
               wakePaused = true;
               try { wakeRec.stop(); } catch(e) {}
               await askMiniPc(rest);
               setTimeout(() => { wakePaused = false; startWakeLoop(); }, 2500);
-            } else {
+            } else if (!rest || !res.isFinal) {
+              lastWakeHit = Date.now();
               beep(860, 0.06);
               setState('listening');
-              showSpeech('네! 말씀하세요 🎙️', 4000);
+              showSpeech('네! 말씀하세요 🎙️', 4500);
               awaitingCommand = true;
               clearTimeout(cmdTimer);
               cmdTimer = setTimeout(() => {
                 awaitingCommand = false;
                 setState(localStorage.getItem('claude_pet_state') || 'idle');
-              }, 5500);
+              }, 6000);
             }
           }
         };
 
         wakeRec.onend = () => {
           if (wakeActive && !wakePaused) {
-            setTimeout(startWakeLoop, 400);
+            setTimeout(startWakeLoop, 350);
           }
         };
-        wakeRec.onerror = () => {
+        wakeRec.onerror = (err) => {
+          if (err && (err.error === 'not-allowed' || err.error === 'service-not-allowed')) {
+            wakeActive = false;
+            localStorage.setItem('claude_pet_wake', 'off');
+            document.getElementById('wakeBtn').classList.remove('on');
+            document.getElementById('micFab').classList.remove('active');
+            showSpeech('마이크 권한을 허용해 주세요! (폰 펴고 크롬에서 허용)', 3400);
+            if (st) st.textContent = '❌ 마이크 권한 거부됨 (' + err.error + ')';
+            return;
+          }
           if (wakeActive && !wakePaused) {
-            setTimeout(startWakeLoop, 1200);
+            setTimeout(startWakeLoop, 1000);
           }
         };
         wakeRec.start();
