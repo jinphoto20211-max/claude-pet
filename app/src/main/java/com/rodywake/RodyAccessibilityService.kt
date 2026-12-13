@@ -1,7 +1,9 @@
 package com.rodywake
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -33,6 +35,12 @@ class RodyAccessibilityService : AccessibilityService() {
     private val callEndRunnable = Runnable { checkCallEnded() }
     private var chatReturnCount = 0
     private var nonAuraCount = 0
+    private var sawAudioInCall = false
+
+    private fun isAudioInCall(): Boolean {
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+        return am.mode == AudioManager.MODE_IN_COMMUNICATION || am.mode == AudioManager.MODE_IN_CALL
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -96,6 +104,7 @@ class RodyAccessibilityService : AccessibilityService() {
             callConfirmed = true
             chatReturnCount = 0
             nonAuraCount = 0
+            sawAudioInCall = isAudioInCall()
             sendStatus("✅ 통화 + 최대화 완료!")
             if (monitoringCallEnd) scheduleCallEndCheck(2000L)
             return
@@ -137,27 +146,50 @@ class RodyAccessibilityService : AccessibilityService() {
 
     private fun checkCallEnded() {
         if (!monitoringCallEnd || !callConfirmed) return
+
+        // 1. 안드로이드 오디오가 통화 중(MODE_IN_COMMUNICATION / MODE_IN_CALL)이면 절대 펫 화면으로 넘어가지 않음!
+        if (isAudioInCall()) {
+            sawAudioInCall = true
+            chatReturnCount = 0
+            nonAuraCount = 0
+            scheduleCallEndCheck(1000L)
+            return
+        }
+
         val root = rootInActiveWindow
         val pkg = root?.packageName?.toString()
         if (root == null || pkg != "com.facebook.aura") {
-            // 이미 크롬/펫 화면으로 돌아갔으면 종료
             if (pkg == "com.android.chrome" || pkg == "com.sec.android.app.sbrowser") {
                 monitoringCallEnd = false
                 callConfirmed = false
                 return
             }
-            // 잠깐 null이나 시스템 UI가 잡혀도 바로 끄지 않고 10회(~12초)까지는 기다림
             nonAuraCount++
             if (nonAuraCount >= 10) {
                 monitoringCallEnd = false
                 callConfirmed = false
                 return
             }
-            scheduleCallEndCheck(1200L)
+            scheduleCallEndCheck(1000L)
             return
         }
         nonAuraCount = 0
 
+        // 통화 오디오가 실제로 켜졌었다가 MODE_NORMAL로 돌아온 경우 → 잠시 뒤 바로 펫 화면 복귀!
+        if (sawAudioInCall) {
+            chatReturnCount++
+            if (chatReturnCount >= 2) {
+                monitoringCallEnd = false
+                callConfirmed = false
+                sawAudioInCall = false
+                returnToPetScreen()
+                return
+            }
+            scheduleCallEndCheck(600L)
+            return
+        }
+
+        // 오디오 모드를 안 쓰는 경우 대비: 화면에 실제로 보이는(isVisibleToUser) 노드만 검사
         val clickableNodes = collectClickableNodes(root)
         val allNodes = collectAllNodes(root)
         val inCallNode = findMatchingNode(
@@ -176,7 +208,6 @@ class RodyAccessibilityService : AccessibilityService() {
             return
         }
 
-        // 통화 중일 때는 절대 추측으로 넘기지 않고, 실제 채팅 화면(통화 버튼 또는 메시지 입력창)이 다시 나타났을 때만 복귀!
         val callNode = findMatchingNode(
             allNodes,
             include = listOf("call", "전화", "통화"),
@@ -200,7 +231,8 @@ class RodyAccessibilityService : AccessibilityService() {
     }
 
     private fun collectAllNodes(node: AccessibilityNodeInfo): List<AccessibilityNodeInfo> {
-        val list = mutableListOf(node)
+        val list = mutableListOf<AccessibilityNodeInfo>()
+        if (node.isVisibleToUser) list.add(node)
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
             list.addAll(collectAllNodes(child))
@@ -209,6 +241,7 @@ class RodyAccessibilityService : AccessibilityService() {
     }
 
     private fun hasEditText(node: AccessibilityNodeInfo): Boolean {
+        if (!node.isVisibleToUser) return false
         if (node.isEditable) return true
         val cls = node.className?.toString() ?: ""
         if (cls.contains("EditText", ignoreCase = true)) return true
@@ -237,7 +270,7 @@ class RodyAccessibilityService : AccessibilityService() {
 
     private fun collectClickableNodes(node: AccessibilityNodeInfo): List<AccessibilityNodeInfo> {
         val list = mutableListOf<AccessibilityNodeInfo>()
-        if (node.isClickable) list.add(node)
+        if (node.isVisibleToUser && node.isClickable) list.add(node)
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
             list.addAll(collectClickableNodes(child))
