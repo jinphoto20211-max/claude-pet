@@ -32,6 +32,7 @@ class RodyAccessibilityService : AccessibilityService() {
     private val checkRunnable = Runnable { processWindow() }
     private val callEndRunnable = Runnable { checkCallEnded() }
     private var chatReturnCount = 0
+    private var nonAuraCount = 0
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -94,6 +95,7 @@ class RodyAccessibilityService : AccessibilityService() {
             active = false
             callConfirmed = true
             chatReturnCount = 0
+            nonAuraCount = 0
             sendStatus("✅ 통화 + 최대화 완료!")
             if (monitoringCallEnd) scheduleCallEndCheck(2000L)
             return
@@ -111,6 +113,11 @@ class RodyAccessibilityService : AccessibilityService() {
             sendStatus("📞 통화 버튼 클릭 ($callClickCount 회)...")
             scheduleCheck(1000L)
             return
+        }
+
+        // 통화 버튼을 누른 뒤 통화 버튼이 사라졌으면 통화 진입으로 간주
+        if (callClickCount > 0) {
+            callConfirmed = true
         }
 
         // 3. 통화 종료 버튼이 보이면 통화 중 -> 최대화 버튼 대기 ("send"와 겹치지 않게 정확한 단어만!)
@@ -131,20 +138,35 @@ class RodyAccessibilityService : AccessibilityService() {
     private fun checkCallEnded() {
         if (!monitoringCallEnd || !callConfirmed) return
         val root = rootInActiveWindow
-        if (root == null || root.packageName?.toString() != "com.facebook.aura") {
-            monitoringCallEnd = false
-            callConfirmed = false
+        val pkg = root?.packageName?.toString()
+        if (root == null || pkg != "com.facebook.aura") {
+            // 이미 크롬/펫 화면으로 돌아갔으면 종료
+            if (pkg == "com.android.chrome" || pkg == "com.sec.android.app.sbrowser") {
+                monitoringCallEnd = false
+                callConfirmed = false
+                return
+            }
+            // 잠깐 null이나 시스템 UI가 잡혀도 바로 끄지 않고 10회(~12초)까지는 기다림
+            nonAuraCount++
+            if (nonAuraCount >= 10) {
+                monitoringCallEnd = false
+                callConfirmed = false
+                return
+            }
+            scheduleCallEndCheck(1200L)
             return
         }
+        nonAuraCount = 0
 
-        val nodes = collectClickableNodes(root)
+        val clickableNodes = collectClickableNodes(root)
+        val allNodes = collectAllNodes(root)
         val inCallNode = findMatchingNode(
-            nodes,
+            allNodes,
             include = listOf("end call", "end_call", "hang up", "hangup", "통화 종료", "전화 끊기", "끊기"),
             exclude = emptyList()
         )
         val maxNode = findMatchingNode(
-            nodes,
+            clickableNodes,
             include = listOf("expand", "maximize", "fullscreen", "enlarge", "최대화", "전체화면", "확대", "크게"),
             exclude = listOf("minimize", "collapse", "shrink", "축소", "최소화")
         )
@@ -156,7 +178,7 @@ class RodyAccessibilityService : AccessibilityService() {
 
         // 통화 중일 때는 절대 추측으로 넘기지 않고, 실제 채팅 화면(통화 버튼 또는 메시지 입력창)이 다시 나타났을 때만 복귀!
         val callNode = findMatchingNode(
-            nodes,
+            allNodes,
             include = listOf("call", "전화", "통화"),
             exclude = listOf("end", "hang", "mute", "mic", "dictat", "input", "record", "종료", "끊기", "음소거", "마이크", "입력", "녹음")
         )
@@ -169,7 +191,7 @@ class RodyAccessibilityService : AccessibilityService() {
                 returnToPetScreen()
                 return
             }
-            scheduleCallEndCheck(800L)
+            scheduleCallEndCheck(700L)
             return
         }
 
@@ -177,8 +199,19 @@ class RodyAccessibilityService : AccessibilityService() {
         scheduleCallEndCheck(1200L)
     }
 
+    private fun collectAllNodes(node: AccessibilityNodeInfo): List<AccessibilityNodeInfo> {
+        val list = mutableListOf(node)
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            list.addAll(collectAllNodes(child))
+        }
+        return list
+    }
+
     private fun hasEditText(node: AccessibilityNodeInfo): Boolean {
-        if (node.className?.toString() == "android.widget.EditText") return true
+        if (node.isEditable) return true
+        val cls = node.className?.toString() ?: ""
+        if (cls.contains("EditText", ignoreCase = true)) return true
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
             if (hasEditText(child)) return true
@@ -189,6 +222,7 @@ class RodyAccessibilityService : AccessibilityService() {
     private fun returnToPetScreen() {
         try {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://jinphoto20211-max.github.io/claude-pet/?v=58"))
+            intent.addCategory(Intent.CATEGORY_BROWSABLE)
             intent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
