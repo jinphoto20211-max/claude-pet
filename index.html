@@ -1459,22 +1459,34 @@
     }
 
     let motionBound = false;
+    let motionActive = localStorage.getItem('claude_pet_motion') === 'on';
     let sensorReceived = false;
     let lastShake = 0;
     let prevAcc = { x: 0, y: 0, z: 0 };
 
     function enableMotion(silent = false) {
       const btn = document.getElementById('motionBtn');
-      if (motionBound && !silent && localStorage.getItem('claude_pet_motion') === 'on') {
+      if (!silent && motionActive) {
+        motionActive = false;
         localStorage.setItem('claude_pet_motion', 'off');
-        if (btn) btn.classList.remove('on');
+        gyroAx = 0;
+        gyroAy = 0;
+        prevAcc = { x: 0, y: 0, z: 0 };
+        if (btn) {
+          btn.classList.remove('on');
+          btn.textContent = '📱 센서 켜기';
+        }
         showSpeech('흔들기 센서를 껐어요 📱', 1600);
         return;
       }
       const startCheck = () => {
+        motionActive = true;
         bindMotion();
         localStorage.setItem('claude_pet_motion', 'on');
-        if (btn) btn.classList.add('on');
+        if (btn) {
+          btn.classList.add('on');
+          btn.textContent = '📱 센서 켜짐';
+        }
         if (!silent) {
           showSpeech('흔들기 센서 ON! 폰을 흔들어 보세요 📱', 2200);
         }
@@ -1495,6 +1507,7 @@
       motionBound = true;
 
       window.addEventListener('deviceorientation', (e) => {
+        if (!motionActive) { gyroAx = 0; gyroAy = 0; return; }
         if (e.gamma === null && e.beta === null) return;
         sensorReceived = true;
         const gamma = Math.max(-45, Math.min(45, e.gamma || 0));
@@ -1504,6 +1517,7 @@
       });
 
       window.addEventListener('devicemotion', (e) => {
+        if (!motionActive) return;
         const a = e.accelerationIncludingGravity || e.acceleration;
         if (!a) return;
         const x = a.x || 0, y = a.y || 0, z = a.z || 0;
