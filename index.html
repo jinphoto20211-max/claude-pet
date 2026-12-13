@@ -1567,6 +1567,14 @@
       }
     }
 
+    if (typeof ResizeObserver !== 'undefined' && document.getElementById('museCharacter')) {
+      const accRO = new ResizeObserver(() => layoutAccLayer());
+      accRO.observe(document.getElementById('museCharacter'));
+    }
+    window.addEventListener('load', () => layoutAccLayer());
+    setTimeout(layoutAccLayer, 300);
+    setTimeout(layoutAccLayer, 1200);
+
     if (weatherCanvas) {
       window.addEventListener('resize', () => { if (weatherOn) wxResize(); layoutAccLayer(); });
       if (typeof ResizeObserver !== 'undefined') {
