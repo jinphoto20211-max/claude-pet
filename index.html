@@ -72,6 +72,28 @@
       max-width: 320px;
     }
 
+    body.face-full .cover-stage {
+      background: linear-gradient(160deg, #ff7d2e 0%, #ff6010 100%);
+    }
+
+    body.face-full .mascot-wrap {
+      display: none;
+    }
+
+    .face-full-wrap {
+      display: none;
+      width: 84%;
+      max-width: 340px;
+      user-select: none;
+      cursor: pointer;
+      z-index: 2;
+      animation: breathe 3.2s ease-in-out infinite;
+    }
+
+    body.face-full .face-full-wrap {
+      display: block;
+    }
+
     .mode-toggle {
       position: fixed;
       top: max(12px, env(safe-area-inset-top));
@@ -88,6 +110,12 @@
       justify-content: center;
       cursor: pointer;
       z-index: 30;
+    }
+
+    body.face-full .mode-toggle {
+      background: rgba(0, 0, 0, 0.14);
+      border-color: rgba(0, 0, 0, 0.18);
+      color: rgba(20, 20, 20, 0.65);
     }
 
     body:not(.clean-mode) .mode-toggle {
@@ -475,6 +503,12 @@
       </svg>
     </div>
 
+    <div class="face-full-wrap" id="faceFullWrap" onclick="handleFullFaceTap()">
+      <svg viewBox="0 0 220 180" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+        <g id="fullFaceGroup"></g>
+      </svg>
+    </div>
+
     <div class="memo-pin hidden" id="memoPin"></div>
 
     <!-- Mini-game overlay -->
@@ -491,6 +525,14 @@
   </div>
 
   <div class="controls">
+    <div class="card">
+      <div class="card-title"><span>화면 스타일</span></div>
+      <div class="pill-grid" id="viewPills">
+        <button class="pill active" data-view="figure" onclick="setViewMode('figure')">🧡 3D 피규어</button>
+        <button class="pill" data-view="face" onclick="setViewMode('face')">🖥️ 꽉 찬 얼굴</button>
+      </div>
+    </div>
+
     <div class="card">
       <div class="card-title">
         <span>표정 · 상태 (9종)</span>
@@ -632,7 +674,58 @@
 
       faceGroup.innerHTML = face;
       fxGroup.innerHTML = fx;
+      renderFullFace(state);
     }
+
+    function renderFullFace(state) {
+      const box = document.getElementById('fullFaceGroup');
+      if (!box) return;
+      if (state === 'happy') {
+        box.innerHTML = '<ellipse cx="44" cy="112" rx="18" ry="10" fill="#ffb8a8" opacity="0.7"/><ellipse cx="176" cy="112" rx="18" ry="10" fill="#ffb8a8" opacity="0.7"/><path d="M46 88 Q68 62 90 88" stroke="#141414" stroke-width="10" fill="none" stroke-linecap="round"/><path d="M130 88 Q152 62 174 88" stroke="#141414" stroke-width="10" fill="none" stroke-linecap="round"/><path d="M96 112 Q110 128 124 112" stroke="#141414" stroke-width="7" fill="none" stroke-linecap="round"/>';
+      } else if (state === 'talking') {
+        box.innerHTML = '<ellipse cx="44" cy="110" rx="18" ry="10" fill="#ffb8a8" opacity="0.68"/><ellipse cx="176" cy="110" rx="18" ry="10" fill="#ffb8a8" opacity="0.68"/><rect x="58" y="48" width="18" height="44" rx="5" fill="#141414"/><rect x="144" y="48" width="18" height="44" rx="5" fill="#141414"/><rect class="talk-mouth" x="96" y="110" width="28" height="20" rx="10" fill="#141414"/>';
+      } else if (state === 'love') {
+        box.innerHTML = '<ellipse cx="44" cy="114" rx="18" ry="10" fill="#ffb8a8" opacity="0.75"/><ellipse cx="176" cy="114" rx="18" ry="10" fill="#ffb8a8" opacity="0.75"/><path d="M68 96 L46 74 A14 14 0 0 1 68 62 A14 14 0 0 1 90 74 Z" fill="#141414"/><path d="M152 96 L130 74 A14 14 0 0 1 152 62 A14 14 0 0 1 174 74 Z" fill="#141414"/><circle cx="110" cy="118" r="7" fill="#141414"/>';
+      } else if (state === 'sleep') {
+        box.innerHTML = '<rect x="48" y="76" width="38" height="9" rx="4.5" fill="#141414"/><rect x="134" y="76" width="38" height="9" rx="4.5" fill="#141414"/><path d="M102 114 Q110 119 118 114" stroke="#141414" stroke-width="5" fill="none" stroke-linecap="round"/>';
+      } else if (state === 'thinking') {
+        box.innerHTML = '<rect x="50" y="72" width="34" height="11" rx="5" fill="#141414"/><rect x="136" y="72" width="34" height="11" rx="5" fill="#141414"/><circle cx="114" cy="116" r="6" fill="#141414"/>';
+      } else {
+        box.innerHTML = '<g class="blink-eye"><rect x="58" y="48" width="18" height="46" rx="5" fill="#141414"/><rect x="61" y="53" width="5" height="8" rx="2" fill="#ffffff" opacity="0.25"/></g><g class="blink-eye"><rect x="144" y="48" width="18" height="46" rx="5" fill="#141414"/><rect x="147" y="53" width="5" height="8" rx="2" fill="#ffffff" opacity="0.25"/></g><circle cx="110" cy="114" r="6.5" fill="#141414"/>';
+      }
+    }
+
+    function setViewMode(mode) {
+      localStorage.setItem('claude_pet_view', mode);
+      document.body.classList.toggle('face-full', mode === 'face');
+      document.querySelectorAll('#viewPills .pill').forEach(p => {
+        p.classList.toggle('active', p.dataset.view === mode);
+      });
+    }
+
+    function toggleViewMode() {
+      const next = document.body.classList.contains('face-full') ? 'figure' : 'face';
+      beep(620, 0.05);
+      setViewMode(next);
+    }
+
+    function handleFullFaceTap() {
+      beep(720, 0.06);
+      const picks = [
+        ['happy', '나은님! 부르셨어요? ^ ^'],
+        ['love', '오늘도 화이팅이에요 🧡'],
+        ['talking', '무슨 일 있으신가요?']
+      ];
+      const pick = picks[Math.floor(Math.random() * picks.length)];
+      setState(pick[0], 2200);
+      showSpeech(pick[1], 2200);
+    }
+
+    document.getElementById('stage').addEventListener('dblclick', (e) => {
+      if (e.target === document.getElementById('stage')) {
+        toggleViewMode();
+      }
+    });
 
     function setState(id, temporaryMs = 0) {
       currentState = id;
@@ -952,6 +1045,8 @@
     }
 
     // Init
+    const savedView = localStorage.getItem('claude_pet_view') || 'figure';
+    setViewMode(savedView);
     renderPills();
     setOutfit(currentOutfit);
     setState('idle');
