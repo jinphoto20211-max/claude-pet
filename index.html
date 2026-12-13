@@ -112,6 +112,30 @@
       z-index: 30;
     }
 
+    .mic-fab {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top));
+      left: 12px;
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: rgba(255, 255, 255, 0.65);
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 30;
+    }
+
+    body.face-full .mic-fab {
+      background: rgba(0, 0, 0, 0.14);
+      border-color: rgba(0, 0, 0, 0.18);
+      color: rgba(20, 20, 20, 0.72);
+    }
+
     body.face-full .mode-toggle {
       background: rgba(0, 0, 0, 0.14);
       border-color: rgba(0, 0, 0, 0.18);
@@ -418,6 +442,7 @@
   </style>
 </head>
 <body class="clean-mode">
+  <button class="mic-fab" id="micFab" onclick="simulateTalk()" title="말 걸기">🎙️</button>
   <button class="mode-toggle" id="modeToggle" onclick="toggleCleanMode()" title="메뉴 열기/닫기">⚙</button>
   <div class="cover-stage" id="stage">
     <div class="status-strip">
@@ -526,7 +551,7 @@
 
   <div class="controls">
     <div class="card">
-      <div class="card-title"><span>화면 스타일 · v3.0</span></div>
+      <div class="card-title"><span>화면 스타일 · v3.1</span></div>
       <div class="pill-grid" id="viewPills">
         <button class="pill active" data-view="figure" onclick="setViewMode('figure')">🧡 3D 피규어</button>
         <button class="pill" data-view="face" onclick="setViewMode('face')">🖥️ 꽉 찬 얼굴</button>
@@ -1104,6 +1129,10 @@
         vrot = Math.max(-18, Math.min(18, vx * 1.4));
         if (Math.hypot(vx, vy) > 4) beep(520, 0.05);
       } else {
+        if (getBridgeToken()) {
+          simulateTalk();
+          return;
+        }
         const reacts = ['happy', 'love', 'wave'];
         const next = reacts[Math.floor(Math.random() * reacts.length)];
         const line = LINES[Math.floor(Math.random() * LINES.length)];
