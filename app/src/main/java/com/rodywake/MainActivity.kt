@@ -21,7 +21,7 @@ import androidx.core.content.ContextCompat
 class MainActivity : AppCompatActivity() {
     private lateinit var tvStatus: TextView
     private lateinit var tvThreshold: TextView
-    private var threshold = 0.65f
+    private var threshold = 0.75f
 
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -43,10 +43,10 @@ class MainActivity : AppCompatActivity() {
         val btnTestMuse = findViewById<Button>(R.id.btnTestMuse)
         val btnAccessibility = findViewById<Button>(R.id.btnAccessibility)
 
-        sbThreshold.progress = 65
-        tvThreshold.text = "감도 기준: 0.65 (낮을수록 잘 반응)"
+        sbThreshold.progress = 75
+        tvThreshold.text = "감도 기준: 0.75 (낮을수록 잘 반응)"
         rgModel.setOnCheckedChangeListener { _, checkedId ->
-            val p = if (checkedId == R.id.rbRody) 65 else 30
+            val p = if (checkedId == R.id.rbRody) 75 else 30
             sbThreshold.progress = p
         }
         sbThreshold.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {

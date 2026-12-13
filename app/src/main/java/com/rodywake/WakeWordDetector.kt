@@ -29,6 +29,7 @@ class WakeWordDetector(
     private var speechActive = false
     private var vadHangover = 0
     private var lastDetectTime = 0L
+    private var consecutiveHits = 0
 
     init {
         val opts = OrtSession.SessionOptions()
@@ -55,6 +56,7 @@ class WakeWordDetector(
         vadC.fill(0f)
         speechActive = false
         vadHangover = 0
+        consecutiveHits = 0
     }
 
     fun processChunk(pcm16: ShortArray): Float? {
@@ -133,10 +135,16 @@ class WakeWordDetector(
             if (maxScore == null || score > maxScore) maxScore = score
 
             val now = System.currentTimeMillis()
-            if (speechActive && score > threshold && (now - lastDetectTime > 3500L)) {
-                lastDetectTime = now
-                repeat(8) { if (melBuffer.isNotEmpty()) melBuffer.removeFirst() }
-                return score
+            if (speechActive && score > threshold) {
+                consecutiveHits++
+                if (consecutiveHits >= 2 && (now - lastDetectTime > 3500L)) {
+                    lastDetectTime = now
+                    consecutiveHits = 0
+                    repeat(8) { if (melBuffer.isNotEmpty()) melBuffer.removeFirst() }
+                    return score
+                }
+            } else {
+                consecutiveHits = 0
             }
 
             repeat(8) { if (melBuffer.isNotEmpty()) melBuffer.removeFirst() }

@@ -35,7 +35,7 @@ class WakeService : Service() {
         }
 
         val modelFile = intent?.getStringExtra("modelFile") ?: "rody_ya_v0.1.onnx"
-        val threshold = intent?.getFloatExtra("threshold", 0.65f) ?: 0.65f
+        val threshold = intent?.getFloatExtra("threshold", 0.75f) ?: 0.75f
         val targetPkg = intent?.getStringExtra("targetPkg") ?: "com.facebook.aura"
 
         createChannel()
@@ -71,10 +71,15 @@ class WakeService : Service() {
             recorder.startRecording()
             sendStatus("듣는 중... ($modelFile)")
 
+            val am = getSystemService(AUDIO_SERVICE) as AudioManager
             val buf = ShortArray(1280)
             while (keepRunning) {
                 val read = recorder.read(buf, 0, buf.size)
                 if (read == buf.size) {
+                    val mode = am.mode
+                    if (mode == AudioManager.MODE_IN_COMMUNICATION || mode == AudioManager.MODE_IN_CALL) {
+                        continue
+                    }
                     val res = detector.processChunk(buf)
                     if (res != null && res > 0f) {
                         sendStatus("✨ 호출됨! (${(res * 100).toInt()}%) -> Muse 실행")
