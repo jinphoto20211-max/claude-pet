@@ -553,6 +553,7 @@
         <button class="action-btn" onclick="enableMotion()">📱 센서 켜기</button>
         <button class="action-btn" onclick="toggleGame(true)">🎮 미니게임</button>
         <button class="action-btn" id="soundBtn" onclick="toggleSound()">🔊 효과음</button>
+        <button class="action-btn" id="camBtn" onclick="toggleCameraGaze()">📷 시선 추적</button>
       </div>
     </div>
 
@@ -977,6 +978,80 @@
     let idleTilt = 0, idleTiltTarget = 0;
     let nextMicroAt = performance.now() + 1800;
 
+    let camStream = null;
+    let camTimer = null;
+    let camGazeActive = false;
+    let camEyeX = 0, camEyeY = 0, camLastMotionAt = 0;
+
+    async function toggleCameraGaze() {
+      const btn = document.getElementById('camBtn');
+      if (camGazeActive) {
+        camGazeActive = false;
+        clearInterval(camTimer);
+        if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+        btn.classList.remove('on');
+        camEyeX = 0; camEyeY = 0;
+        showSpeech('카메라 시선 추적을 껐어요 📷', 1800);
+        return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showSpeech('이 화면에선 카메라가 제한돼요 😅 플립5 크롬 주소에서 켜주세요!', 3000);
+        return;
+      }
+      try {
+        camStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 160 }, height: { ideal: 120 } },
+          audio: false
+        });
+        const video = document.createElement('video');
+        video.playsInline = true;
+        video.muted = true;
+        video.srcObject = camStream;
+        await video.play();
+
+        const canvas = document.createElement('canvas');
+        canvas.width = 48; canvas.height = 36;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        let prevData = null;
+
+        camGazeActive = true;
+        btn.classList.add('on');
+        beep(740, 0.06);
+        showSpeech('시선 추적 ON! 움직이면 눈이 따라가요 👀', 2200);
+
+        camTimer = setInterval(() => {
+          if (!camGazeActive || video.readyState < 2) return;
+          ctx.drawImage(video, 0, 0, 48, 36);
+          const cur = ctx.getImageData(0, 0, 48, 36).data;
+          if (prevData) {
+            let sumX = 0, sumY = 0, count = 0;
+            for (let y = 0; y < 36; y++) {
+              for (let x = 0; x < 48; x++) {
+                const i = (y * 48 + x) * 4;
+                const diff = Math.abs(cur[i] - prevData[i]) + Math.abs(cur[i+1] - prevData[i+1]) + Math.abs(cur[i+2] - prevData[i+2]);
+                if (diff > 68) {
+                  sumX += x; sumY += y; count++;
+                }
+              }
+            }
+            if (count > 12) {
+              const cx = (sumX / count) / 48;
+              const cy = (sumY / count) / 36;
+              camEyeX = Math.max(-11, Math.min(11, (0.5 - cx) * 26));
+              camEyeY = Math.max(-7, Math.min(7, (cy - 0.5) * 18));
+              camLastMotionAt = performance.now();
+            } else if (performance.now() - camLastMotionAt > 2000) {
+              camEyeX *= 0.85;
+              camEyeY *= 0.85;
+            }
+          }
+          prevData = new Uint8ClampedArray(cur);
+        }, 120);
+      } catch (err) {
+        showSpeech('카메라 권한이 거부됐거나 이 앱에선 제한돼요 😅', 2800);
+      }
+    }
+
     function runIdleMicroLife(now) {
       if (currentState !== 'idle' || dragging || (hasPhysics && (Math.abs(vx) > 0.3 || Math.abs(vy) > 0.3))) return;
       if (now < nextMicroAt) return;
@@ -1053,8 +1128,8 @@
       mascotWrap.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) rotate(${(rot + idleTilt).toFixed(1)}deg)`;
       const velEyeX = Math.max(-6, Math.min(6, vx * 1.3));
       const velEyeY = Math.max(-4, Math.min(4, vy * 0.6));
-      const targetEX = Math.abs(vx) > 0.3 || Math.abs(vy) > 0.3 ? velEyeX : eyeTargetX;
-      const targetEY = Math.abs(vx) > 0.3 || Math.abs(vy) > 0.3 ? velEyeY : eyeTargetY;
+      const targetEX = Math.abs(vx) > 0.3 || Math.abs(vy) > 0.3 ? velEyeX : (camGazeActive ? camEyeX : eyeTargetX);
+      const targetEY = Math.abs(vx) > 0.3 || Math.abs(vy) > 0.3 ? velEyeY : (camGazeActive ? camEyeY : eyeTargetY);
       eyeCurX += (targetEX - eyeCurX) * 0.12;
       eyeCurY += (targetEY - eyeCurY) * 0.12;
       idleTilt += (idleTiltTarget - idleTilt) * 0.08;
