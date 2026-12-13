@@ -9,7 +9,7 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Rody Wake (테스트용)"
+        android:text="Rody Wake (로디야)"
         android:textColor="#FFFFFF"
         android:textSize="24sp"
         android:textStyle="bold" />
@@ -32,11 +32,18 @@
         android:layout_marginTop="20dp">
 
         <RadioButton
-            android:id="@+id/rbAlexa"
+            android:id="@+id/rbRody"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:checked="true"
-            android:text="알렉사 (Alexa - 한국어 인식 쉬움)"
+            android:text="로디야 (한국어 전용)"
+            android:textColor="#FF9E64" />
+
+        <RadioButton
+            android:id="@+id/rbAlexa"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="알렉사 (Alexa)"
             android:textColor="#FFFFFF" />
 
         <RadioButton

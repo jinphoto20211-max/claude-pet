@@ -20,7 +20,7 @@ import androidx.core.content.ContextCompat
 class MainActivity : AppCompatActivity() {
     private lateinit var tvStatus: TextView
     private lateinit var tvThreshold: TextView
-    private var threshold = 0.30f
+    private var threshold = 0.65f
 
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -41,7 +41,12 @@ class MainActivity : AppCompatActivity() {
         val btnStop = findViewById<Button>(R.id.btnStop)
         val btnTestMuse = findViewById<Button>(R.id.btnTestMuse)
 
-        sbThreshold.progress = 30
+        sbThreshold.progress = 65
+        tvThreshold.text = "감도 기준: 0.65 (낮을수록 잘 반응)"
+        rgModel.setOnCheckedChangeListener { _, checkedId ->
+            val p = if (checkedId == R.id.rbRody) 65 else 30
+            sbThreshold.progress = p
+        }
         sbThreshold.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 threshold = maxOf(10, progress) / 100f
@@ -53,7 +58,11 @@ class MainActivity : AppCompatActivity() {
 
         btnStart.setOnClickListener {
             if (!ensurePermissions()) return@setOnClickListener
-            val modelFile = if (rgModel.checkedRadioButtonId == R.id.rbJarvis) "hey_jarvis_v0.1.onnx" else "alexa_v0.1.onnx"
+            val modelFile = when (rgModel.checkedRadioButtonId) {
+                R.id.rbRody -> "rody_ya_v0.1.onnx"
+                R.id.rbJarvis -> "hey_jarvis_v0.1.onnx"
+                else -> "alexa_v0.1.onnx"
+            }
             val svc = Intent(this, WakeService::class.java).apply {
                 putExtra("modelFile", modelFile)
                 putExtra("threshold", threshold)

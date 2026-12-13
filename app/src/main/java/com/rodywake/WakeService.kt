@@ -34,8 +34,8 @@ class WakeService : Service() {
             return START_NOT_STICKY
         }
 
-        val modelFile = intent?.getStringExtra("modelFile") ?: "alexa_v0.1.onnx"
-        val threshold = intent?.getFloatExtra("threshold", 0.30f) ?: 0.30f
+        val modelFile = intent?.getStringExtra("modelFile") ?: "rody_ya_v0.1.onnx"
+        val threshold = intent?.getFloatExtra("threshold", 0.65f) ?: 0.65f
         val targetPkg = intent?.getStringExtra("targetPkg") ?: "com.facebook.aura"
 
         createChannel()
