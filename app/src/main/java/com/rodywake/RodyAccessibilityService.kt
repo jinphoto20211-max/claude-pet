@@ -1,12 +1,16 @@
 package com.rodywake
 
 import android.accessibilityservice.AccessibilityService
+import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
+import android.hardware.display.DisplayManager
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
@@ -36,10 +40,56 @@ class RodyAccessibilityService : AccessibilityService() {
     private var chatReturnCount = 0
     private var nonAuraCount = 0
     private var sawAudioInCall = false
+    private var lastMuseDisplayId = Display.DEFAULT_DISPLAY
 
     private fun isAudioInCall(): Boolean {
         val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
         return am.mode == AudioManager.MODE_IN_COMMUNICATION || am.mode == AudioManager.MODE_IN_CALL
+    }
+
+    private fun getMuseRootAndDisplay(): Pair<AccessibilityNodeInfo, Int>? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val allWins = windowsOnAllDisplays
+            for (i in 0 until allWins.size()) {
+                val dId = allWins.keyAt(i)
+                val winList = allWins.valueAt(i) ?: continue
+                for (w in winList) {
+                    val r = w.root ?: continue
+                    if (r.packageName?.toString() == "com.facebook.aura") {
+                        lastMuseDisplayId = dId
+                        return Pair(r, dId)
+                    }
+                }
+            }
+        }
+        val r = rootInActiveWindow
+        if (r != null && r.packageName?.toString() == "com.facebook.aura") {
+            val dId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                r.window?.displayId ?: Display.DEFAULT_DISPLAY
+            } else {
+                Display.DEFAULT_DISPLAY
+            }
+            lastMuseDisplayId = dId
+            return Pair(r, dId)
+        }
+        return null
+    }
+
+    private fun resolveTargetDisplayId(): Int {
+        getMuseRootAndDisplay()?.let { return it.second }
+        val dm = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+        if (dm != null) {
+            val defaultDisplay = dm.getDisplay(Display.DEFAULT_DISPLAY)
+            val defaultOff = defaultDisplay == null || defaultDisplay.state != Display.STATE_ON
+            for (d in dm.displays) {
+                if (d.displayId != Display.DEFAULT_DISPLAY && d.state == Display.STATE_ON) {
+                    if (defaultOff || d.displayId == lastMuseDisplayId) {
+                        return d.displayId
+                    }
+                }
+            }
+        }
+        return lastMuseDisplayId
     }
 
     override fun onServiceConnected() {
@@ -84,8 +134,8 @@ class RodyAccessibilityService : AccessibilityService() {
             return
         }
 
-        val root = rootInActiveWindow
-        if (root == null || root.packageName?.toString() != "com.facebook.aura") {
+        val root = getMuseRootAndDisplay()?.first
+        if (root == null) {
             scheduleCheck(500L)
             return
         }
@@ -150,16 +200,31 @@ class RodyAccessibilityService : AccessibilityService() {
         // 1. 안드로이드 오디오가 통화 중(MODE_IN_COMMUNICATION / MODE_IN_CALL)이면 절대 펫 화면으로 넘어가지 않음!
         if (isAudioInCall()) {
             sawAudioInCall = true
+            getMuseRootAndDisplay()
             chatReturnCount = 0
             nonAuraCount = 0
             scheduleCallEndCheck(1000L)
             return
         }
 
-        val root = rootInActiveWindow
-        val pkg = root?.packageName?.toString()
-        if (root == null || pkg != "com.facebook.aura") {
-            if (pkg == "com.android.chrome" || pkg == "com.sec.android.app.sbrowser") {
+        // 2. 통화 오디오가 실제로 켜졌었다가 MODE_NORMAL로 돌아온 경우 → 커버/메인 화면 상관없이 잠시 뒤 바로 펫 화면 복귀!
+        if (sawAudioInCall) {
+            chatReturnCount++
+            if (chatReturnCount >= 2) {
+                monitoringCallEnd = false
+                callConfirmed = false
+                sawAudioInCall = false
+                returnToPetScreen()
+                return
+            }
+            scheduleCallEndCheck(600L)
+            return
+        }
+
+        val root = getMuseRootAndDisplay()?.first
+        if (root == null) {
+            val activePkg = rootInActiveWindow?.packageName?.toString()
+            if (activePkg == "com.android.chrome" || activePkg == "com.sec.android.app.sbrowser") {
                 monitoringCallEnd = false
                 callConfirmed = false
                 return
@@ -174,20 +239,6 @@ class RodyAccessibilityService : AccessibilityService() {
             return
         }
         nonAuraCount = 0
-
-        // 통화 오디오가 실제로 켜졌었다가 MODE_NORMAL로 돌아온 경우 → 잠시 뒤 바로 펫 화면 복귀!
-        if (sawAudioInCall) {
-            chatReturnCount++
-            if (chatReturnCount >= 2) {
-                monitoringCallEnd = false
-                callConfirmed = false
-                sawAudioInCall = false
-                returnToPetScreen()
-                return
-            }
-            scheduleCallEndCheck(600L)
-            return
-        }
 
         // 오디오 모드를 안 쓰는 경우 대비: 화면에 실제로 보이는(isVisibleToUser) 노드만 검사
         val clickableNodes = collectClickableNodes(root)
@@ -254,6 +305,7 @@ class RodyAccessibilityService : AccessibilityService() {
 
     private fun returnToPetScreen() {
         try {
+            val targetDisplayId = resolveTargetDisplayId()
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://jinphoto20211-max.github.io/claude-pet/?v=58"))
             intent.addCategory(Intent.CATEGORY_BROWSABLE)
             intent.addFlags(
@@ -261,8 +313,13 @@ class RodyAccessibilityService : AccessibilityService() {
                 Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP
             )
-            startActivity(intent)
-            sendStatus("🐾 통화 종료 → 펫 화면 복귀!")
+            if (targetDisplayId != Display.DEFAULT_DISPLAY) {
+                val opts = ActivityOptions.makeBasic().setLaunchDisplayId(targetDisplayId).toBundle()
+                startActivity(intent, opts)
+            } else {
+                startActivity(intent)
+            }
+            sendStatus("🐾 통화 종료 → 펫 화면 복귀 (display $targetDisplayId)!")
         } catch (e: Exception) {
             sendStatus("펫 화면 복귀 실패: ${e.message}")
         }
