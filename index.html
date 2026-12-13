@@ -238,7 +238,7 @@
       width: 100%;
       height: 100%;
       pointer-events: none;
-      z-index: 0;
+      z-index: 3;
       opacity: 0;
       transition: opacity 1.2s ease;
       mix-blend-mode: screen;
@@ -247,6 +247,9 @@
     .weather-layer.on { opacity: 1; }
 
     .mascot-wrap { position: relative; z-index: 2; }
+    .status-strip { z-index: 6; }
+    .speech-bubble { z-index: 6; }
+    .memo-pin { z-index: 6; }
 
     .mascot-wrap {
       width: 56%;
