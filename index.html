@@ -551,7 +551,7 @@
 
   <div class="controls">
     <div class="card">
-      <div class="card-title"><span>화면 스타일 · v4.5</span></div>
+      <div class="card-title"><span>화면 스타일 · v4.6</span></div>
       <div class="pill-grid" id="viewPills">
         <button class="pill active" data-view="figure" onclick="setViewMode('figure')">🧡 3D 피규어</button>
         <button class="pill" data-view="face" onclick="setViewMode('face')">🖥️ 꽉 찬 얼굴</button>
@@ -943,7 +943,19 @@
     }
 
     let cachedNeAudioUrl = null;
-    let currentAudioEl = null;
+    const petPlayer = new Audio();
+    const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+    let audioUnlocked = false;
+    function unlockPetAudio() {
+      if (audioUnlocked) return;
+      audioUnlocked = true;
+      try {
+        petPlayer.src = SILENT_WAV;
+        petPlayer.play().then(() => { petPlayer.pause(); }).catch(() => {});
+      } catch (e) {}
+    }
+    window.addEventListener('pointerdown', unlockPetAudio, { passive: true });
+    let currentAudioEl = petPlayer;
 
     async function preloadNeTts() {
       const tok = getBridgeToken();
@@ -977,18 +989,18 @@
     async function speakKorean(rawText, preAudioBase64 = null) {
       const text = cleanTextForTts(rawText);
       if (!soundOn || !text) return;
-      if (currentAudioEl) { try { currentAudioEl.pause(); } catch(e) {} currentAudioEl = null; }
+      try { petPlayer.pause(); } catch(e) {}
       if (preAudioBase64) {
         try {
-          currentAudioEl = new Audio('data:audio/mp3;base64,' + preAudioBase64);
-          await currentAudioEl.play();
+          petPlayer.src = 'data:audio/mpeg;base64,' + preAudioBase64;
+          await petPlayer.play();
           return;
         } catch (e) {}
       }
       if (text === '네?' && cachedNeAudioUrl) {
         try {
-          currentAudioEl = new Audio(cachedNeAudioUrl);
-          await currentAudioEl.play();
+          petPlayer.src = cachedNeAudioUrl;
+          await petPlayer.play();
           return;
         } catch (e) {}
       }
