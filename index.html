@@ -289,16 +289,59 @@
     .state-sleep svg { opacity: 0.88; animation: breathe 4.5s ease-in-out infinite; }
     .state-talking svg { animation: bounceHappy 0.45s ease-in-out infinite; }
 
-    @keyframes swayArmL {
-      0%, 100% { transform: rotate(0deg); }
-      50% { transform: rotate(7deg); }
+    .muse-sprite-wrap {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      perspective: 600px;
     }
-    @keyframes swayArmR {
-      0%, 100% { transform: rotate(0deg); }
-      50% { transform: rotate(-7deg); }
+    .muse-sprite-img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      mix-blend-mode: lighten;
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-drag: none;
+      transform-origin: center bottom;
+      transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
     }
-    .muse-arm-l { transform-box: fill-box; transform-origin: right top; animation: swayArmL 2.8s ease-in-out infinite; }
-    .muse-arm-r { transform-box: fill-box; transform-origin: left top; animation: swayArmR 2.8s ease-in-out infinite; }
+    .state-idle .muse-sprite-img { animation: museBreathe 3.1s ease-in-out infinite; }
+    .state-happy .muse-sprite-img, .state-love .muse-sprite-img { animation: museBounce 0.72s ease-in-out infinite; }
+    .state-talking .muse-sprite-img { animation: museTalk 0.34s ease-in-out infinite; }
+    .state-listening .muse-sprite-img { transform: rotate(-6deg) scale(1.03); }
+    .state-sleep .muse-sprite-img { opacity: 0.85; animation: museBreathe 4.6s ease-in-out infinite; }
+    .state-wave .muse-sprite-img { animation: museWiggle 0.55s ease-in-out infinite; }
+    @keyframes museBreathe {
+      0%, 100% { transform: translateY(0px) scale(1, 1); }
+      50% { transform: translateY(-4px) scale(1.02, 0.985); }
+    }
+    @keyframes museBounce {
+      0%, 100% { transform: translateY(0px) scale(1, 1); }
+      40% { transform: translateY(-13px) scale(0.96, 1.05); }
+      75% { transform: translateY(2px) scale(1.05, 0.94); }
+    }
+    @keyframes museTalk {
+      0%, 100% { transform: translateY(0px) scale(1, 1); }
+      50% { transform: translateY(-5px) scale(1.03, 0.97); }
+    }
+    @keyframes museWiggle {
+      0%, 100% { transform: rotate(0deg) scale(1); }
+      25% { transform: rotate(-7deg) scale(1.03, 0.97); }
+      75% { transform: rotate(7deg) scale(1.03, 0.97); }
+    }
+    .muse-poke {
+      animation: musePoke 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+    }
+    @keyframes musePoke {
+      0% { transform: scale(1, 1); }
+      30% { transform: scale(1.13, 0.86); }
+      65% { transform: scale(0.94, 1.08) translateY(-10px); }
+      100% { transform: scale(1, 1); }
+    }
 
     .float-icon { animation: floatUp 1.5s ease-in-out infinite; }
     .wave-arm { transform-box: fill-box; transform-origin: right center; animation: waveArm 0.45s ease-in-out infinite; }
@@ -455,8 +498,11 @@
 
     <div class="speech-bubble" id="speech">안녕, 나은님! 🧡</div>
 
-    <div class="mascot-wrap state-idle" id="mascotWrap" aria-label="클로드 펫">
-      <svg viewBox="14 14 192 148" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+    <div class="mascot-wrap state-idle" id="mascotWrap" aria-label="뮤즈 펫">
+      <div class="muse-sprite-wrap" id="museCharacter">
+        <img class="muse-sprite-img" id="museSpriteImg" src="muse-cream.png" alt="뮤즈" />
+      </div>
+      <svg id="claudeSvg" style="display:none" viewBox="14 14 192 148" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
         <defs>
           <radialGradient id="ambientGlow" cx="50%" cy="50%" r="50%">
             <stop offset="0%" stop-color="#ff6d1f" stop-opacity="0.22"/>
@@ -503,44 +549,8 @@
         <!-- Outfit (behind/top) -->
         <g id="outfitBack"></g>
 
-        <!-- MUSE CHARACTER (Default) -->
-        <g id="museCharacter">
-          <!-- Left & Right Arms (animated sway) -->
-          <g id="museArmL" class="muse-arm-l">
-            <ellipse cx="62" cy="103" rx="12" ry="22" transform="rotate(20 62 103)" fill="url(#museFurGrad)"/>
-          </g>
-          <g id="museArmR" class="muse-arm-r">
-            <ellipse cx="158" cy="103" rx="12" ry="22" transform="rotate(-20 158 103)" fill="url(#museFurGrad)"/>
-          </g>
-          <!-- Stubby Legs -->
-          <rect x="79" y="122" width="23" height="24" rx="11" fill="url(#museFurGrad)"/>
-          <rect x="118" y="122" width="23" height="24" rx="11" fill="url(#museFurGrad)"/>
-          <!-- Main Fluffy Body & Hood -->
-          <path d="M 110 34 C 141 34, 157 55, 156 96 C 156 125, 140 137, 110 137 C 80 137, 64 125, 64 96 C 63 55, 79 34, 110 34 Z" fill="url(#museFurGrad)"/>
-          <!-- Soft Fluffy Cheek/Head Edge -->
-          <ellipse cx="110" cy="70" rx="34" ry="28" fill="#000000" opacity="0.06"/>
-          <!-- Face Inner Oval -->
-          <rect x="79" y="47" width="62" height="46" rx="22" fill="url(#museFaceGrad)"/>
-          <!-- Muse Scarf/Accessory Layer -->
-          <g id="museBodyOutfit"></g>
-          <!-- Muse Face Expressions -->
-          <g id="museFaceGroup"></g>
-          <!-- Orange Headphones (toggleable) -->
-          <g id="museHeadset">
-            <path d="M 62 68 A 48 45 0 0 1 158 68" fill="none" stroke="url(#headsetGrad)" stroke-width="7.5" stroke-linecap="round"/>
-            <rect x="52" y="54" width="16" height="29" rx="7" fill="url(#headsetGrad)"/>
-            <rect x="65" y="57" width="5" height="23" rx="2.5" fill="#2a1610"/>
-            <rect x="152" y="54" width="16" height="29" rx="7" fill="url(#headsetGrad)"/>
-            <rect x="150" y="57" width="5" height="23" rx="2.5" fill="#2a1610"/>
-            <!-- Tiny Pixel Mark on Left Cup -->
-            <rect x="57" y="63" width="3" height="3" fill="#fff5ee" opacity="0.9"/>
-            <rect x="60" y="66" width="3" height="3" fill="#fff5ee" opacity="0.9"/>
-            <rect x="57" y="69" width="3" height="3" fill="#fff5ee" opacity="0.9"/>
-          </g>
-        </g>
-
         <!-- CLAUDE 3D CHARACTER (Optional Theme) -->
-        <g id="claudeCharacter" style="display:none">
+        <g id="claudeCharacter">
           <!-- Left Arm (can wave) -->
           <g id="leftArmGroup">
             <polygon points="24,76 35,66 47,66 47,76" fill="url(#topGrad)"/>
@@ -647,16 +657,14 @@
         <button class="pill" data-theme="claude" onclick="setCharTheme('claude')">🧡 클로드 3D</button>
       </div>
       <div class="pill-grid" id="museColorPills" style="margin-bottom:6px;">
-        <button class="pill" data-mcolor="cream" onclick="setMuseColor('cream')">🤍 크림</button>
+        <button class="pill" data-mcolor="cream" onclick="setMuseColor('cream')">🎧 기본 뮤즈</button>
         <button class="pill" data-mcolor="pink" onclick="setMuseColor('pink')">🩷 핑크 로디</button>
-        <button class="pill" data-mcolor="mint" onclick="setMuseColor('mint')">🩵 민트</button>
-        <button class="pill" data-mcolor="lemon" onclick="setMuseColor('lemon')">💛 레몬</button>
+        <button class="pill" data-mcolor="santa" onclick="setMuseColor('santa')">🎅 산타 뮤즈</button>
       </div>
       <div class="pill-grid" id="outfitPills">
         <button class="pill" data-outfit="none" onclick="setOutfit('none')">기본</button>
-        <button class="pill" data-outfit="santa" onclick="setOutfit('santa')">🎅 산타 뮤즈</button>
+        <button class="pill" data-outfit="santa" onclick="setOutfit('santa')">🎄 산타 모자</button>
         <button class="pill" data-outfit="dino" onclick="setOutfit('dino')">🦕 공룡 뿔</button>
-        <button class="pill" id="headsetTogglePill" onclick="toggleHeadset()">🎧 헤드셋</button>
       </div>
     </div>
 
@@ -815,69 +823,45 @@
     }
 
     function renderMuseFace(state) {
-      if (!museFaceGroup) return;
-      const armL = document.getElementById('museArmL');
-      if (armL) armL.classList.toggle('wave-arm', state === 'wave' || state === 'happy');
-      let m = '';
-      if (state === 'happy') {
-        m = '<ellipse cx="92" cy="76" rx="7.5" ry="4.5" fill="#ff9e9e" opacity="0.65"/><ellipse cx="128" cy="76" rx="7.5" ry="4.5" fill="#ff9e9e" opacity="0.65"/><path d="M90 69 Q95 62 100 69" stroke="#18181b" stroke-width="3.2" fill="none" stroke-linecap="round"/><path d="M120 69 Q125 62 130 69" stroke="#18181b" stroke-width="3.2" fill="none" stroke-linecap="round"/><path d="M104 75 Q110 82 116 75" stroke="#18181b" stroke-width="2.8" fill="none" stroke-linecap="round"/>';
-      } else if (state === 'talking') {
-        m = '<ellipse cx="92" cy="76" rx="7.5" ry="4.5" fill="#ff9e9e" opacity="0.6"/><ellipse cx="128" cy="76" rx="7.5" ry="4.5" fill="#ff9e9e" opacity="0.6"/><circle cx="95" cy="67" r="4.8" fill="#141414"/><circle cx="93.5" cy="65.2" r="1.7" fill="#ffffff"/><circle cx="125" cy="67" r="4.8" fill="#141414"/><circle cx="123.5" cy="65.2" r="1.7" fill="#ffffff"/><ellipse class="talk-mouth" cx="110" cy="78" rx="5.5" ry="4.5" fill="#18181b"/>';
-      } else if (state === 'love') {
-        m = '<ellipse cx="92" cy="76" rx="8" ry="4.8" fill="#ff8f9e" opacity="0.72"/><ellipse cx="128" cy="76" rx="8" ry="4.8" fill="#ff8f9e" opacity="0.72"/><path d="M95 72 L89 66 A4 4 0 0 1 95 62 A4 4 0 0 1 101 66 Z" fill="#e63946"/><path d="M125 72 L119 66 A4 4 0 0 1 125 62 A4 4 0 0 1 131 66 Z" fill="#e63946"/><path d="M105 76 Q110 81 115 76" stroke="#18181b" stroke-width="2.6" fill="none" stroke-linecap="round"/>';
-      } else if (state === 'sleep') {
-        m = '<ellipse cx="92" cy="76" rx="7" ry="4" fill="#ff9e9e" opacity="0.45"/><ellipse cx="128" cy="76" rx="7" ry="4" fill="#ff9e9e" opacity="0.45"/><path d="M90 69 Q95 72 100 69" stroke="#18181b" stroke-width="2.8" fill="none" stroke-linecap="round"/><path d="M120 69 Q125 72 130 69" stroke="#18181b" stroke-width="2.8" fill="none" stroke-linecap="round"/><circle cx="110" cy="78" r="2.2" fill="#18181b"/>';
-      } else if (state === 'alert') {
-        m = '<ellipse cx="92" cy="76" rx="7" ry="4" fill="#ff9e9e" opacity="0.55"/><ellipse cx="128" cy="76" rx="7" ry="4" fill="#ff9e9e" opacity="0.55"/><circle cx="95" cy="67" r="5.5" fill="#141414"/><circle cx="93.2" cy="65" r="2" fill="#ffffff"/><circle cx="125" cy="67" r="5.5" fill="#141414"/><circle cx="123.2" cy="65" r="2" fill="#ffffff"/><circle cx="110" cy="78" r="3.2" fill="#18181b"/>';
-      } else {
-        m = '<ellipse cx="92" cy="76" rx="7.5" ry="4.5" fill="#ff9e9e" opacity="0.58"/><ellipse cx="128" cy="76" rx="7.5" ry="4.5" fill="#ff9e9e" opacity="0.58"/><g class="blink-eye"><circle cx="95" cy="67" r="4.8" fill="#141414"/><circle cx="93.5" cy="65.2" r="1.7" fill="#ffffff"/></g><g class="blink-eye"><circle cx="125" cy="67" r="4.8" fill="#141414"/><circle cx="123.5" cy="65.2" r="1.7" fill="#ffffff"/></g><path d="M105 75 Q110 80 115 75" stroke="#18181b" stroke-width="2.6" fill="none" stroke-linecap="round"/>';
+      const img = document.getElementById('museSpriteImg');
+      if (!img) return;
+      if (state === 'happy' || state === 'love' || state === 'wave') {
+        img.classList.remove('muse-poke');
+        void img.offsetWidth;
+        img.classList.add('muse-poke');
       }
-      museFaceGroup.innerHTML = m;
     }
 
     function setCharTheme(theme) {
       currentTheme = theme;
       localStorage.setItem('claude_pet_theme', theme);
-      document.getElementById('museCharacter').style.display = theme === 'muse' ? '' : 'none';
-      document.getElementById('claudeCharacter').style.display = theme === 'claude' ? '' : 'none';
+      document.getElementById('museCharacter').style.display = theme === 'muse' ? 'flex' : 'none';
+      const svgEl = document.getElementById('claudeSvg');
+      if (svgEl) svgEl.style.display = theme === 'claude' ? '' : 'none';
       document.querySelectorAll('#charThemePills .pill').forEach(p => {
         p.classList.toggle('active', p.dataset.theme === theme);
       });
-      setOutfit(currentOutfit, true);
       renderFace(currentState);
     }
 
     function setMuseColor(color) {
       currentMuseColor = color;
       localStorage.setItem('claude_pet_mcolor', color);
-      const palettes = {
-        cream: ['#fffaf3', '#f3e5d4', '#dcc7ae'],
-        pink:  ['#fff2f6', '#fad4df', '#e8aebf'],
-        mint:  ['#eefcf8', '#c8efe4', '#9ed4c6'],
-        lemon: ['#fffbe8', '#f8eab8', '#e3ce89']
-      };
-      const p = palettes[color] || palettes.cream;
-      document.getElementById('museFurLight').setAttribute('stop-color', p[0]);
-      document.getElementById('museFurMid').setAttribute('stop-color', p[1]);
-      document.getElementById('museFurDark').setAttribute('stop-color', p[2]);
+      const img = document.getElementById('museSpriteImg');
+      if (img) {
+        const srcMap = { cream: 'muse-cream.png', pink: 'muse-pink.png', santa: 'muse-santa.png' };
+        img.src = srcMap[color] || 'muse-cream.png';
+      }
       document.querySelectorAll('#museColorPills .pill').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.mcolor === color);
       });
+      if (color === 'santa') {
+        showSpeech('메리 크리스마스! 🎅❄️', 2000);
+      }
     }
 
-    function toggleHeadset(silent = false) {
-      headsetOn = !headsetOn;
-      localStorage.setItem('claude_pet_headset', headsetOn ? 'on' : 'off');
-      applyHeadset();
-      if (!silent) beep(640, 0.05);
-    }
-
-    function applyHeadset() {
-      const hs = document.getElementById('museHeadset');
-      if (hs) hs.style.display = headsetOn ? '' : 'none';
-      const pill = document.getElementById('headsetTogglePill');
-      if (pill) pill.classList.toggle('active', headsetOn);
-    }
+    function toggleHeadset() {}
+    function applyHeadset() {}
 
     function renderFullFace(state) {
       const box = document.getElementById('fullFaceGroup');
