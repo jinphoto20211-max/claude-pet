@@ -66,7 +66,7 @@ class RodyAccessibilityService : AccessibilityService() {
         // 1. 최대화 버튼이 이미 보이면 즉시 클릭하고 완료!
         val maxNode = findMatchingNode(
             nodes,
-            include = listOf("expand", "maximize", "full", "fullscreen", "enlarge", "최대화", "전체", "확대", "크게"),
+            include = listOf("expand", "maximize", "fullscreen", "enlarge", "최대화", "전체화면", "확대", "크게"),
             exclude = listOf("minimize", "collapse", "shrink", "축소", "최소화")
         )
         if (maxNode != null) {
@@ -76,18 +76,7 @@ class RodyAccessibilityService : AccessibilityService() {
             return
         }
 
-        // 2. 통화 종료 버튼이 보이면 통화는 이미 연결된 상태 -> 최대화 버튼 대기
-        val inCallNode = findMatchingNode(
-            nodes,
-            include = listOf("end", "hang", "종료", "끊기"),
-            exclude = emptyList()
-        )
-        if (inCallNode != null) {
-            scheduleCheck(500L)
-            return
-        }
-
-        // 3. 아직 통화 화면 진입 전이면 통화 버튼 클릭 (연결될 때까지 1초마다 자동 재시도)
+        // 2. 아직 통화 버튼이 보이면 통화 전 상태 -> 클릭 후 1초마다 재시도!
         val callNode = findMatchingNode(
             nodes,
             include = listOf("call", "전화", "통화"),
@@ -97,8 +86,18 @@ class RodyAccessibilityService : AccessibilityService() {
             callNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             callClickCount++
             sendStatus("📞 통화 버튼 클릭 ($callClickCount 회)...")
-            // 통화 연결 여부 확인 후 안 넘어갔으면 1초 뒤 재클릭
             scheduleCheck(1000L)
+            return
+        }
+
+        // 3. 통화 종료 버튼이 보이면 통화 중 -> 최대화 버튼 대기 ("send"와 겹치지 않게 정확한 단어만!)
+        val inCallNode = findMatchingNode(
+            nodes,
+            include = listOf("end call", "end_call", "hang up", "hangup", "통화 종료", "전화 끊기", "끊기"),
+            exclude = emptyList()
+        )
+        if (inCallNode != null) {
+            scheduleCheck(500L)
             return
         }
 
