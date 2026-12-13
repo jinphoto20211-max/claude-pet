@@ -996,7 +996,7 @@
     function setMuseColor(color) {
       if (!['cream', 'santa'].includes(color)) color = 'cream';
       currentMuseColor = color;
-      document.body.classList.toggle('santa-static', color === 'santa');
+      document.body.classList.toggle('santa-static', true);
       localStorage.setItem('claude_pet_mcolor', color);
       const img = document.getElementById('museSpriteImg');
       if (img) {
