@@ -526,7 +526,7 @@
 
   <div class="controls">
     <div class="card">
-      <div class="card-title"><span>화면 스타일 · v2.7</span></div>
+      <div class="card-title"><span>화면 스타일 · v2.8</span></div>
       <div class="pill-grid" id="viewPills">
         <button class="pill active" data-view="figure" onclick="setViewMode('figure')">🧡 3D 피규어</button>
         <button class="pill" data-view="face" onclick="setViewMode('face')">🖥️ 꽉 찬 얼굴</button>
@@ -734,6 +734,9 @@
 
     function setState(id, temporaryMs = 0) {
       currentState = id;
+      if (temporaryMs === 0) {
+        localStorage.setItem('claude_pet_state', id);
+      }
       mascotWrap.className = 'mascot-wrap state-' + id;
       const meta = STATES.find(s => s.id === id) || STATES[0];
       stateBadge.textContent = isCharging ? '⚡ 충전 중 · ' + meta.label : meta.badge;
@@ -745,7 +748,8 @@
 
       clearTimeout(resetTimer);
       if (temporaryMs > 0) {
-        resetTimer = setTimeout(() => setState('idle'), temporaryMs);
+        const baseState = localStorage.getItem('claude_pet_state') || 'idle';
+        resetTimer = setTimeout(() => setState(baseState), temporaryMs);
       }
     }
 
@@ -999,6 +1003,7 @@
         clearInterval(camTimer);
         if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
         btn.classList.remove('on');
+        localStorage.setItem('claude_pet_cam', 'off');
         if (wrap) wrap.style.display = 'none';
         camEyeX = 0; camEyeY = 0;
         showSpeech('카메라 시선 추적을 껐어요 📷', 1800);
@@ -1028,6 +1033,7 @@
 
         camGazeActive = true;
         btn.classList.add('on');
+        localStorage.setItem('claude_pet_cam', 'on');
         beep(740, 0.06);
         showSpeech('시선 추적 ON! 움직이면 눈이 따라가요 👀', 2200);
 
@@ -1176,10 +1182,14 @@
 
     // Init
     const savedView = localStorage.getItem('claude_pet_view') || 'figure';
+    const savedState = localStorage.getItem('claude_pet_state') || 'idle';
     setViewMode(savedView);
     renderPills();
     setOutfit(currentOutfit);
-    setState('idle');
+    setState(savedState);
+    if (localStorage.getItem('claude_pet_cam') === 'on') {
+      toggleCameraGaze();
+    }
     if (typeof DeviceMotionEvent === 'undefined' || typeof DeviceMotionEvent.requestPermission !== 'function') {
       bindMotion();
     }
