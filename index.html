@@ -361,8 +361,8 @@
     .acc-img.on { display: block; }
 
     #accHeadset {
-      width: 38%;
-      top: 4%;
+      width: 42%;
+      top: 6%;
       transform: translateX(-50%);
     }
 
@@ -735,12 +735,12 @@
         <button class="pill" data-theme="claude" onclick="setCharTheme('claude')">🧡 클로드 3D</button>
       </div>
       <div class="pill-grid" id="museColorPills" style="margin-bottom:6px;">
-        <button class="pill" data-mcolor="cream" onclick="setMuseColor('cream')">🤍 크림 (기본)</button>
+        <button class="pill" data-mcolor="cream" onclick="setMuseColor('cream')">🎧 크림 (기본)</button>
         <button class="pill" data-mcolor="pink" onclick="setMuseColor('pink')">🩷 핑크 로디</button>
+        <button class="pill" data-mcolor="santa" onclick="setMuseColor('santa')">🎅 산타 뮤즈</button>
       </div>
       <div class="pill-grid" id="accPills" style="margin-bottom:6px;">
-        <button class="pill" data-acc="headset" onclick="toggleAcc('headset')">🎧 헤드셋</button>
-        <button class="pill" data-acc="santa" onclick="toggleAcc('santa')">🎅 산타모자</button>
+        <button class="pill" data-acc="headset" onclick="toggleAcc('headset')">🎧 헤드셋 (핑크)</button>
         <button class="pill" data-acc="umbrella" onclick="toggleAcc('umbrella')">☔ 우산</button>
       </div>
       <div class="pill-grid" id="umbAutoPills" style="margin-bottom:6px;">
@@ -930,27 +930,24 @@
     const CREAM_FILTER = 'sepia(0.18) saturate(0.45) brightness(1.14) contrast(0.98)';
 
     function setMuseColor(color) {
-      // 예전 '산타' 저장값은 크림 베이스 + 산타모자 액세서리로 옮긴다
-      if (color === 'santa') {
-        addAcc('santa', true);
-        color = 'cream';
-      }
-      if (color !== 'pink') color = 'cream';
+      if (!['cream', 'pink', 'santa'].includes(color)) color = 'cream';
       currentMuseColor = color;
       localStorage.setItem('claude_pet_mcolor', color);
       const vid = document.getElementById('museSpriteVideo');
       const img = document.getElementById('museSpriteImg');
-      const baseSrc = 'muse-pink-calm.webm';
+      const vidMap = { cream: 'muse-cream-calm.webm', pink: 'muse-pink-calm.webm', santa: 'muse-santa-calm.webm' };
+      const posterMap = { cream: 'muse-cream.png', pink: 'muse-pink.png', santa: 'muse-santa.png' };
+      const baseSrc = vidMap[color];
       if (vid && img) {
         vid.style.display = '';
         img.style.display = 'none';
         if (!vid.getAttribute('src') || !vid.getAttribute('src').includes(baseSrc)) {
           vid.setAttribute('src', baseSrc);
-          vid.setAttribute('poster', 'muse-pink.png');
+          vid.setAttribute('poster', posterMap[color]);
           vid.load();
         }
-        vid.style.filter = color === 'cream' ? CREAM_FILTER : '';
-        img.style.filter = color === 'cream' ? CREAM_FILTER : '';
+        vid.style.filter = '';
+        img.style.filter = '';
         vid.muted = true;
         vid.playsInline = true;
         vid.play().catch(() => {});
@@ -958,6 +955,7 @@
       document.querySelectorAll('#museColorPills .pill').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.mcolor === color);
       });
+      applyAccessories();
     }
 
     // ── 액세서리 (심즈 옷 갈아입히기) ──
@@ -990,7 +988,10 @@
       ACC_IDS.forEach(name => {
         const el = document.getElementById('acc' + name.charAt(0).toUpperCase() + name.slice(1));
         if (!el) return;
-        const visible = currentAcc.includes(name) || (name === 'umbrella' && umbAuto && isRaining());
+        let visible = currentAcc.includes(name) || (name === 'umbrella' && umbAuto && isRaining());
+        // 크림·산타 베이스는 헤드셋/모자가 원래 코디에 포함되어 있어 겹치지 않게 숨긴다
+        if (name === 'headset' && currentMuseColor !== 'pink') visible = false;
+        if (name === 'santa' && currentMuseColor !== 'pink') visible = false;
         el.classList.toggle('on', visible);
       });
       document.querySelectorAll('#accPills .pill').forEach(btn => {
