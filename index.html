@@ -957,11 +957,11 @@
     }
 
     function santaSrc(closed) {
-      if (closed) return santaRainy() ? 'santa-umbrella-closed-a.png?v=77' : 'santa-closed.png?v=77';
-      return santaRainy() ? 'santa-umbrella-open.png?v=77' : 'santa-open.png?v=77';
+      if (closed) return santaRainy() ? 'santa-umbrella-closed-a.png?v=79' : 'santa-closed.png?v=79';
+      return santaRainy() ? 'santa-umbrella-open.png?v=79' : 'santa-open.png?v=79';
     }
 
-    ['santa-open.png?v=77','santa-closed.png?v=77','santa-umbrella-open.png?v=77','santa-umbrella-closed-a.png?v=77'].forEach(src => { const im = new Image(); im.src = src; });
+    ['santa-open.png?v=79','santa-closed.png?v=79','santa-umbrella-open.png?v=79','santa-umbrella-closed-a.png?v=79'].forEach(src => { const im = new Image(); im.src = src; });
 
     let santaBlinkTimer = null;
     let santaClosedTimer = null;
