@@ -392,13 +392,6 @@
 
     .acc-img.on { display: block; }
 
-    #accSanta {
-      width: 40%;
-      top: -12%;
-      left: 49%;
-      transform: translateX(-50%) rotate(-6deg);
-    }
-
     #accUmbrella {
       width: 60%;
       top: -16%;
@@ -597,12 +590,8 @@
 
     <div class="mascot-wrap state-idle" id="mascotWrap" aria-label="뮤즈 펫">
       <div class="muse-sprite-wrap" id="museCharacter">
-        <video class="muse-sprite-img" id="museSpriteVideo" src="muse-cream-calm.webm?v=74" poster="muse-cream.png" autoplay loop muted playsinline></video>
-        <img class="muse-sprite-img" id="museSpriteImg" src="muse-cream.png" alt="뮤즈" style="display:none" />
-        <div class="acc-layer" id="accLayer">
-          <img class="acc-img" id="accHeadset" src="acc-headset.png" alt="" />
-          <img class="acc-img" id="accSanta" src="acc-santa.png" alt="" />
-        </div>
+        <img class="muse-sprite-img" id="museSpriteImg" src="muse-cream-open.png?v=81" alt="뮤즈" />
+        <div class="acc-layer" id="accLayer"></div>
       </div>
       <svg id="claudeSvg" style="display:none" viewBox="14 14 192 148" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
         <defs>
@@ -764,10 +753,10 @@
         <button class="pill" data-mcolor="santa" onclick="setMuseColor('santa')">🎅 산타 뮤즈</button>
       </div>
       <div class="pill-grid" id="accPills" style="margin-bottom:6px;">
-        <button class="pill" data-acc="santa" onclick="toggleAcc('santa')">🎅 산타모자</button>
+        <button class="pill" data-acc="umbrella" onclick="toggleAcc('umbrella')">☔ 우산 쓰기</button>
       </div>
       <div class="pill-grid" id="umbAutoPills" style="margin-bottom:6px;">
-        <button class="pill" data-umb="on" onclick="setUmbAuto('on')">☔ 비 오면 산타가 우산 들기</button>
+        <button class="pill" data-umb="on" onclick="setUmbAuto('on')">☔ 비·천둥 오면 자동 우산</button>
         <button class="pill" data-umb="off" onclick="setUmbAuto('off')">비 와도 그냥 서 있기</button>
       </div>
     </div>
@@ -927,14 +916,12 @@
     }
 
     function renderMuseFace(state) {
-      const vid = document.getElementById('museSpriteVideo');
       const img = document.getElementById('museSpriteImg');
-      const el = (vid && vid.style.display !== 'none') ? vid : img;
-      if (!el) return;
+      if (!img) return;
       if (state === 'happy' || state === 'love' || state === 'wave') {
-        el.classList.remove('muse-poke');
-        void el.offsetWidth;
-        el.classList.add('muse-poke');
+        img.classList.remove('muse-poke');
+        void img.offsetWidth;
+        img.classList.add('muse-poke');
       }
     }
 
@@ -950,42 +937,60 @@
       renderFace(currentState);
     }
 
-    const CREAM_FILTER = 'sepia(0.18) saturate(0.45) brightness(1.14) contrast(0.98)';
+    // ── 뮤즈 포즈: 정지 스프라이트 2장(눈 뜸/눈 감음) + 합성 깜빡임 ──
+    // 영상(wobble)을 걷어내고 같은 프레임의 정지 이미지를 써서 기본 뮤즈가 꿀렁대지 않게 한다.
+    const POSE_VER = '81';
+    const POSES = {
+      cream: {
+        open: 'muse-cream-open.png?v=' + POSE_VER,
+        closed: 'muse-cream-closed.png?v=' + POSE_VER,
+        umbOpen: 'muse-cream-umb-open.png?v=' + POSE_VER,
+        umbClosed: 'muse-cream-umb-closed.png?v=' + POSE_VER
+      },
+      santa: {
+        open: 'santa-open.png?v=' + POSE_VER,
+        closed: 'santa-closed.png?v=' + POSE_VER,
+        umbOpen: 'santa-umbrella-open.png?v=' + POSE_VER,
+        umbClosed: 'santa-umbrella-closed-a.png?v=' + POSE_VER
+      }
+    };
 
-    function santaRainy() {
+    // 우산: 수동 토글이 켜졌거나, 자동 모드에서 비·천둥일 때
+    function useUmbrella() {
+      if (typeof currentAcc !== 'undefined' && currentAcc.includes('umbrella')) return true;
       return umbAuto && (weatherKindNow === 'rain' || weatherKindNow === 'storm');
     }
 
-    function santaSrc(closed) {
-      if (closed) return santaRainy() ? 'santa-umbrella-closed-a.png?v=79' : 'santa-closed.png?v=79';
-      return santaRainy() ? 'santa-umbrella-open.png?v=79' : 'santa-open.png?v=79';
+    function musePoseSrc(closed) {
+      const set = currentMuseColor === 'santa' ? POSES.santa : POSES.cream;
+      if (useUmbrella()) return closed ? set.umbClosed : set.umbOpen;
+      return closed ? set.closed : set.open;
     }
 
-    ['santa-open.png?v=79','santa-closed.png?v=79','santa-umbrella-open.png?v=79','santa-umbrella-closed-a.png?v=79'].forEach(src => { const im = new Image(); im.src = src; });
+    Object.values(POSES).forEach(set => Object.values(set).forEach(src => { const im = new Image(); im.src = src; }));
 
-    let santaBlinkTimer = null;
-    let santaClosedTimer = null;
+    let museBlinkTimer = null;
+    let museClosedTimer = null;
 
-    function applySantaPose(closed) {
-      if (currentMuseColor !== 'santa') return;
+    function applyMusePose(closed) {
       const img = document.getElementById('museSpriteImg');
-      if (img) img.src = santaSrc(closed);
+      if (img) img.src = musePoseSrc(closed);
     }
 
-    function startSantaBlink() {
-      stopSantaBlink();
-      santaBlinkTimer = setInterval(() => {
-        if (document.hidden || currentMuseColor !== 'santa') return;
-        applySantaPose(true);
-        santaClosedTimer = setTimeout(() => applySantaPose(false), 150);
+    function startMuseBlink() {
+      stopMuseBlink();
+      museBlinkTimer = setInterval(() => {
+        if (document.hidden) return;
+        applyMusePose(true);
+        museClosedTimer = setTimeout(() => applyMusePose(false), 160);
       }, 4200);
     }
 
-    function stopSantaBlink() {
-      if (santaBlinkTimer) clearInterval(santaBlinkTimer);
-      if (santaClosedTimer) clearTimeout(santaClosedTimer);
-      santaBlinkTimer = null;
-      santaClosedTimer = null;
+    function stopMuseBlink() {
+      if (museBlinkTimer) clearInterval(museBlinkTimer);
+      if (museClosedTimer) clearTimeout(museClosedTimer);
+      museBlinkTimer = null;
+      museClosedTimer = null;
     }
 
     function setMuseColor(color) {
@@ -993,32 +998,13 @@
       currentMuseColor = color;
       document.body.classList.toggle('santa-static', color === 'santa');
       localStorage.setItem('claude_pet_mcolor', color);
-      const vid = document.getElementById('museSpriteVideo');
       const img = document.getElementById('museSpriteImg');
-      if (vid && img) {
-        if (color === 'santa') {
-          vid.style.display = 'none';
-          vid.pause();
-          img.style.display = '';
-          img.style.filter = '';
-          img.src = santaSrc();
-          startSantaBlink();
-        } else {
-          stopSantaBlink();
-          vid.style.display = '';
-          img.style.display = 'none';
-          const baseSrc = 'muse-cream-calm.webm?v=74';
-          if (!vid.getAttribute('src') || !vid.getAttribute('src').includes(baseSrc)) {
-            vid.setAttribute('src', baseSrc);
-            vid.setAttribute('poster', 'muse-cream.png');
-            vid.load();
-          }
-          vid.style.filter = '';
-          vid.muted = true;
-          vid.playsInline = true;
-          vid.play().catch(() => {});
-        }
+      if (img) {
+        img.style.display = '';
+        img.style.filter = '';
+        img.src = musePoseSrc(false);
       }
+      startMuseBlink();
       document.querySelectorAll('#museColorPills .pill').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.mcolor === color);
       });
@@ -1026,7 +1012,7 @@
     }
 
     // ── 액세서리 (심즈 옷 갈아입히기) ──
-    const ACC_IDS = ['santa'];
+    const ACC_IDS = ['umbrella'];
     let currentAcc = [];
     try {
       const saved = JSON.parse(localStorage.getItem('claude_pet_acc') || '[]');
@@ -1052,15 +1038,8 @@
     }
 
     function applyAccessories() {
-      ACC_IDS.forEach(name => {
-        const el = document.getElementById('acc' + name.charAt(0).toUpperCase() + name.slice(1));
-        if (!el) return;
-        let visible = currentAcc.includes(name) || (name === 'umbrella' && umbAuto && isRaining());
-        // 산타 뮤즈 베이스는 모자가 이미 포함되어 있어 겹치지 않게 숨긴다
-        if (name === 'santa' && currentMuseColor === 'santa') visible = false;
-        el.classList.toggle('on', visible);
-      });
-      if (currentMuseColor === 'santa') applySantaPose(false);
+      // 우산은 포즈 이미지(크림·산타 모두)로 표현하므로 별도 오버레이는 두지 않는다.
+      applyMusePose(false);
       document.querySelectorAll('#accPills .pill').forEach(btn => {
         btn.classList.toggle('active', currentAcc.includes(btn.dataset.acc));
       });
@@ -1084,8 +1063,8 @@
       localStorage.setItem('claude_pet_acc', JSON.stringify(currentAcc));
       applyAccessories();
       beep(i >= 0 ? 420 : 680, 0.05);
-      const label = { headset: '헤드셋', santa: '산타모자', umbrella: '우산' }[name] || name;
-      showSpeech(i >= 0 ? label + ' 벗었어요!' : label + ' 장착! ✨', 1500);
+      const label = { headset: '헤드셋', umbrella: '우산' }[name] || name;
+      showSpeech(i >= 0 ? label + ' 벗었어요!' : label + ' 폈어요! ☔', 1500);
     }
 
     function setUmbAuto(mode) {
@@ -1093,7 +1072,7 @@
       localStorage.setItem('claude_pet_umbauto', umbAuto ? 'on' : 'off');
       applyAccessories();
       beep(umbAuto ? 660 : 440, 0.05);
-      showSpeech(umbAuto ? '비 오면 우산 자동으로 씌워줄게요 ☔' : '비 와도 그냥 맞을게요 ☔', 1800);
+      showSpeech(umbAuto ? '비·천둥 오면 우산 씌워줄게요 ☔' : '비 와도 그냥 맞을게요 ☔', 1800);
     }
 
     function toggleHeadset() {}
@@ -2411,7 +2390,8 @@
     }
 
     function runIdleMicroLife(now) {
-      if (currentMuseColor === 'santa') { idleTiltTarget = 0; return; }
+      // v81: 뮤즈(크림·산타)는 대기 중 흔들리지 않고 가만히 서서 눈만 깜빡인다.
+      if (currentTheme === 'muse') { idleTiltTarget = 0; return; }
       if (currentState !== 'idle' || dragging || (hasPhysics && (Math.abs(vx) > 0.3 || Math.abs(vy) > 0.3))) return;
       if (now < nextMicroAt) return;
       const r = Math.random();
@@ -2478,7 +2458,7 @@
         }
       }
 
-      const gazeTilt = currentMuseColor === 'santa' ? 0 : (camGazeActive ? camEyeX * 0.25 : idleTilt);
+      const gazeTilt = currentTheme === 'muse' ? 0 : (camGazeActive ? camEyeX * 0.25 : idleTilt);
       mascotWrap.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) rotate(${(rot + gazeTilt).toFixed(1)}deg)`;
       const faceFullEl = document.getElementById('faceFullWrap');
       if (faceFullEl) {
@@ -2535,8 +2515,6 @@
     });
     document.addEventListener('pointerdown', () => {
       if (!wakeLockObj) requestWakeLock();
-      const vid = document.getElementById('museSpriteVideo');
-      if (vid && vid.paused) { vid.muted = true; vid.play().catch(() => {}); }
     });
 
     // Init
