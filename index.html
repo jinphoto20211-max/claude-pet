@@ -551,7 +551,7 @@
 
   <div class="controls">
     <div class="card">
-      <div class="card-title"><span>화면 스타일 · v3.8</span></div>
+      <div class="card-title"><span>화면 스타일 · v3.9</span></div>
       <div class="pill-grid" id="viewPills">
         <button class="pill active" data-view="figure" onclick="setViewMode('figure')">🧡 3D 피규어</button>
         <button class="pill" data-view="face" onclick="setViewMode('face')">🖥️ 꽉 찬 얼굴</button>
@@ -1097,6 +1097,7 @@
     let wakeActive = false;
     let wakeRec = null;
     let wakePaused = false;
+    let wakeRestartTimer = null;
     let lastWakeHit = 0;
     let awaitingCommand = false;
     let cmdTimer = null;
@@ -1178,10 +1179,21 @@
       startWakeLoop();
     }
 
+    function scheduleWakeRestart(ms) {
+      clearTimeout(wakeRestartTimer);
+      if (!wakeActive || wakePaused) return;
+      wakeRestartTimer = setTimeout(startWakeLoop, ms);
+    }
+
     function startWakeLoop() {
+      clearTimeout(wakeRestartTimer);
       if (!wakeActive || wakePaused) return;
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) return;
+      if (wakeRec) {
+        try { wakeRec.onend = null; wakeRec.onerror = null; wakeRec.abort(); } catch(e) {}
+        wakeRec = null;
+      }
       const st = document.getElementById('bridgeStatusText');
       try {
         wakeRec = new SR();
@@ -1242,9 +1254,8 @@
         };
 
         wakeRec.onend = () => {
-          if (wakeActive && !wakePaused) {
-            setTimeout(startWakeLoop, 350);
-          }
+          wakeRec = null;
+          scheduleWakeRestart(450);
         };
         wakeRec.onerror = (err) => {
           const code = err ? err.error : 'unknown';
@@ -1260,9 +1271,7 @@
           if (st && code !== 'no-speech' && code !== 'aborted') {
             st.textContent = '⚠️ 음성 인식 오류: ' + code;
           }
-          if (wakeActive && !wakePaused) {
-            setTimeout(startWakeLoop, 800);
-          }
+          scheduleWakeRestart(900);
         };
         wakeRec.start();
       } catch (e) {}
