@@ -322,7 +322,7 @@
       width: 100%;
       height: 100%;
       object-fit: contain;
-      mix-blend-mode: lighten;
+      mix-blend-mode: normal;
       pointer-events: none;
       user-select: none;
       -webkit-user-drag: none;
@@ -335,6 +335,56 @@
     .state-listening .muse-sprite-img { transform: rotate(-6deg) scale(1.03); }
     .state-sleep .muse-sprite-img { opacity: 0.85; animation: museBreathe 4.6s ease-in-out infinite; }
     .state-wave .muse-sprite-img { animation: museWiggle 0.55s ease-in-out infinite; }
+    .state-happy .acc-layer, .state-love .acc-layer { animation: museBounce 0.72s ease-in-out infinite; }
+    .state-talking .acc-layer { animation: museTalk 0.34s ease-in-out infinite; }
+    .state-listening .acc-layer { transform: rotate(-6deg) scale(1.03); }
+    .state-sleep .acc-layer { opacity: 0.85; animation: museBreathe 4.6s ease-in-out infinite; }
+    .state-wave .acc-layer { animation: museWiggle 0.55s ease-in-out infinite; }
+
+    .acc-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      transform-origin: center bottom;
+      transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .acc-img {
+      position: absolute;
+      left: 50%;
+      display: none;
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-drag: none;
+      filter: drop-shadow(0 6px 14px rgba(0,0,0,0.35));
+    }
+
+    .acc-img.on { display: block; }
+
+    #accHeadset {
+      width: 86%;
+      top: 16%;
+      transform: translateX(-50%);
+    }
+
+    #accSanta {
+      width: 64%;
+      top: 8%;
+      left: 46%;
+      transform: translateX(-50%) rotate(-5deg);
+    }
+
+    #accUmbrella {
+      width: 106%;
+      top: -10%;
+      transform: translateX(-50%);
+      animation: umbBob 3.4s ease-in-out infinite;
+    }
+
+    @keyframes umbBob {
+      0%, 100% { transform: translateX(-50%) translateY(0) rotate(-3deg); }
+      50% { transform: translateX(-50%) translateY(-2.4%) rotate(-6deg); }
+    }
     @keyframes museBreathe {
       0%, 100% { transform: translateY(0px) scale(1, 1); }
       50% { transform: translateY(-4px) scale(1.02, 0.985); }
@@ -524,6 +574,11 @@
       <div class="muse-sprite-wrap" id="museCharacter">
         <video class="muse-sprite-img" id="museSpriteVideo" src="muse-cream-calm.webm" poster="muse-cream.png" autoplay loop muted playsinline></video>
         <img class="muse-sprite-img" id="museSpriteImg" src="muse-cream.png" alt="뮤즈" style="display:none" />
+        <div class="acc-layer" id="accLayer">
+          <img class="acc-img" id="accHeadset" src="acc-headset.png" alt="" />
+          <img class="acc-img" id="accSanta" src="acc-santa.png" alt="" />
+          <img class="acc-img" id="accUmbrella" src="acc-umbrella.png" alt="" />
+        </div>
       </div>
       <svg id="claudeSvg" style="display:none" viewBox="14 14 192 148" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
         <defs>
@@ -681,9 +736,17 @@
         <button class="pill" data-theme="claude" onclick="setCharTheme('claude')">🧡 클로드 3D</button>
       </div>
       <div class="pill-grid" id="museColorPills" style="margin-bottom:6px;">
-        <button class="pill" data-mcolor="cream" onclick="setMuseColor('cream')">🎧 기본 뮤즈</button>
+        <button class="pill" data-mcolor="cream" onclick="setMuseColor('cream')">🤍 크림 (기본)</button>
         <button class="pill" data-mcolor="pink" onclick="setMuseColor('pink')">🩷 핑크 로디</button>
-        <button class="pill" data-mcolor="santa" onclick="setMuseColor('santa')">🎅 산타 뮤즈</button>
+      </div>
+      <div class="pill-grid" id="accPills" style="margin-bottom:6px;">
+        <button class="pill" data-acc="headset" onclick="toggleAcc('headset')">🎧 헤드셋</button>
+        <button class="pill" data-acc="santa" onclick="toggleAcc('santa')">🎅 산타모자</button>
+        <button class="pill" data-acc="umbrella" onclick="toggleAcc('umbrella')">☔ 우산</button>
+      </div>
+      <div class="pill-grid" id="umbAutoPills" style="margin-bottom:6px;">
+        <button class="pill" data-umb="on" onclick="setUmbAuto('on')">☔ 비 오면 자동으로 우산</button>
+        <button class="pill" data-umb="off" onclick="setUmbAuto('off')">비 와도 그냥 맞기</button>
       </div>
       <div class="pill-grid" id="outfitPills">
         <button class="pill" data-outfit="none" onclick="setOutfit('none')">기본</button>
@@ -870,22 +933,30 @@
       renderFace(currentState);
     }
 
+    const CREAM_FILTER = 'sepia(0.18) saturate(0.45) brightness(1.14) contrast(0.98)';
+
     function setMuseColor(color) {
+      // 예전 '산타' 저장값은 크림 베이스 + 산타모자 액세서리로 옮긴다
+      if (color === 'santa') {
+        addAcc('santa', true);
+        color = 'cream';
+      }
+      if (color !== 'pink') color = 'cream';
       currentMuseColor = color;
       localStorage.setItem('claude_pet_mcolor', color);
       const vid = document.getElementById('museSpriteVideo');
       const img = document.getElementById('museSpriteImg');
-      const vidMap = { cream: 'muse-cream-calm.webm', pink: 'muse-pink-calm.webm', santa: 'muse-santa-calm.webm' };
-      const posterMap = { cream: 'muse-cream.png', pink: 'muse-pink.png', santa: 'muse-santa.png' };
+      const baseSrc = 'muse-pink-calm.webm';
       if (vid && img) {
         vid.style.display = '';
         img.style.display = 'none';
-        const nextSrc = vidMap[color] || 'muse-cream-v2.mp4';
-        if (!vid.getAttribute('src') || !vid.getAttribute('src').includes(nextSrc)) {
-          vid.setAttribute('src', nextSrc);
-          vid.setAttribute('poster', posterMap[color] || 'muse-cream.png');
+        if (!vid.getAttribute('src') || !vid.getAttribute('src').includes(baseSrc)) {
+          vid.setAttribute('src', baseSrc);
+          vid.setAttribute('poster', 'muse-pink.png');
           vid.load();
         }
+        vid.style.filter = color === 'cream' ? CREAM_FILTER : '';
+        img.style.filter = color === 'cream' ? CREAM_FILTER : '';
         vid.muted = true;
         vid.playsInline = true;
         vid.play().catch(() => {});
@@ -893,9 +964,61 @@
       document.querySelectorAll('#museColorPills .pill').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.mcolor === color);
       });
-      if (color === 'santa') {
-        showSpeech('메리 크리스마스! 🎅❄️', 2000);
-      }
+    }
+
+    // ── 액세서리 (심즈 옷 갈아입히기) ──
+    const ACC_IDS = ['headset', 'santa', 'umbrella'];
+    let currentAcc = [];
+    try {
+      const saved = JSON.parse(localStorage.getItem('claude_pet_acc') || '[]');
+      currentAcc = Array.isArray(saved) ? saved.filter(n => ACC_IDS.includes(n)) : [];
+    } catch (e) { currentAcc = []; }
+    let umbAuto = localStorage.getItem('claude_pet_umbauto') !== 'off';
+
+    function isRaining() {
+      return weatherKindNow === 'rain' || weatherKindNow === 'storm';
+    }
+
+    function applyAccessories() {
+      ACC_IDS.forEach(name => {
+        const el = document.getElementById('acc' + name.charAt(0).toUpperCase() + name.slice(1));
+        if (!el) return;
+        const visible = currentAcc.includes(name) || (name === 'umbrella' && umbAuto && isRaining());
+        el.classList.toggle('on', visible);
+      });
+      document.querySelectorAll('#accPills .pill').forEach(btn => {
+        btn.classList.toggle('active', currentAcc.includes(btn.dataset.acc));
+      });
+      document.querySelectorAll('#umbAutoPills .pill').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.umb === (umbAuto ? 'on' : 'off'));
+      });
+    }
+
+    function addAcc(name, silent) {
+      if (!ACC_IDS.includes(name) || currentAcc.includes(name)) return;
+      currentAcc.push(name);
+      localStorage.setItem('claude_pet_acc', JSON.stringify(currentAcc));
+      applyAccessories();
+      if (!silent) beep(680, 0.05);
+    }
+
+    function toggleAcc(name) {
+      const i = currentAcc.indexOf(name);
+      if (i >= 0) currentAcc.splice(i, 1);
+      else currentAcc.push(name);
+      localStorage.setItem('claude_pet_acc', JSON.stringify(currentAcc));
+      applyAccessories();
+      beep(i >= 0 ? 420 : 680, 0.05);
+      const label = { headset: '헤드셋', santa: '산타모자', umbrella: '우산' }[name] || name;
+      showSpeech(i >= 0 ? label + ' 벗었어요!' : label + ' 장착! ✨', 1500);
+    }
+
+    function setUmbAuto(mode) {
+      umbAuto = mode === 'on';
+      localStorage.setItem('claude_pet_umbauto', umbAuto ? 'on' : 'off');
+      applyAccessories();
+      beep(umbAuto ? 660 : 440, 0.05);
+      showSpeech(umbAuto ? '비 오면 우산 자동으로 씌워줄게요 ☔' : '비 와도 그냥 맞을게요 ☔', 1800);
     }
 
     function toggleHeadset() {}
@@ -1365,6 +1488,7 @@
 
     function renderWeather(kind) {
       weatherKindNow = kind || 'cloudy';
+      applyAccessories();
       if (!weatherOn) { stopWeatherLoop(); return; }
       wxResize();
       startWeatherLoop();
@@ -2341,6 +2465,7 @@
     applyHeadset();
     setCharTheme(currentTheme);
     setOutfit(currentOutfit, true);
+    applyAccessories();
     setState(savedState);
     populateKoreanVoices();
     document.querySelectorAll('#wakeSoundPills .pill').forEach(p => {
