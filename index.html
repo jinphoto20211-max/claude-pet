@@ -551,7 +551,7 @@
 
   <div class="controls">
     <div class="card">
-      <div class="card-title"><span>화면 스타일 · v4.2</span></div>
+      <div class="card-title"><span>화면 스타일 · v4.3</span></div>
       <div class="pill-grid" id="viewPills">
         <button class="pill active" data-view="figure" onclick="setViewMode('figure')">🧡 3D 피규어</button>
         <button class="pill" data-view="face" onclick="setViewMode('face')">🖥️ 꽉 찬 얼굴</button>
@@ -1111,12 +1111,8 @@
     }
 
     let wakeActive = false;
-    let wakePaused = false;
-    let wakeStream = null;
-    let wakeAudioCtx = null;
-    let wakeTimer = null;
-    let wakeRecorder = null;
-    let wakeSending = false;
+    let owwEngine = null;
+    let owwUnsub = null;
 
     let wakeSoundType = localStorage.getItem('claude_pet_wake_sound') || 'chime_voice';
 
@@ -1166,144 +1162,99 @@
       }
     }
 
-    function toggleWakeWord() {
+    async function toggleWakeWord() {
       const btn = document.getElementById('wakeBtn');
       const st = document.getElementById('bridgeStatusText');
       if (wakeActive) {
         wakeActive = false;
         localStorage.setItem('claude_pet_wake', 'off');
-        clearInterval(wakeTimer); wakeTimer = null;
-        if (wakeRecorder && wakeRecorder.state === 'recording') { try { wakeRecorder.stop(); } catch(e) {} }
-        if (wakeStream) { wakeStream.getTracks().forEach(t => t.stop()); wakeStream = null; }
-        if (wakeAudioCtx) { try { wakeAudioCtx.close(); } catch(e) {} wakeAudioCtx = null; }
+        if (owwUnsub) { try { owwUnsub(); } catch(e) {} owwUnsub = null; }
+        if (owwEngine) { try { await owwEngine.stop(); } catch(e) {} }
         btn.classList.remove('on');
         document.getElementById('micFab').classList.remove('active');
-        showSpeech('무음 음성 대기를 껐어요 👂', 1800);
-        if (st) st.textContent = '무음 대기 꺼짐';
+        showSpeech('호출어 대기를 껐어요 👂', 1800);
+        if (st) st.textContent = '호출어 대기 꺼짐';
         return;
       }
       if (!getBridgeToken()) {
         showSpeech('먼저 펫 브리지 토큰을 저장해 주세요!', 2200);
         return;
       }
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        showSpeech('이 브라우저에서는 마이크 감지가 안 돼요 😅', 2600);
-        return;
-      }
       wakeActive = true;
       localStorage.setItem('claude_pet_wake', 'on');
       btn.classList.add('on');
       document.getElementById('micFab').classList.add('active');
-      playTone(1046.5, 0, 0.14, 'sine', 0.08);
-      playTone(1568.0, 0.08, 0.2, 'sine', 0.08);
-      showSpeech('무음 대기 ON! 이제 띠링 소리 없이 들어요 👂', 2400);
-      startWakeLoop();
+      if (st) st.textContent = '⏳ 브라우저 호출어 모델(5MB) 로딩 중...';
+      showSpeech('호출어 엔진 켜는 중... ("헤이 자비스")', 2400);
+      await startWakeLoop();
     }
 
     async function startWakeLoop() {
       if (!wakeActive) return;
       const st = document.getElementById('bridgeStatusText');
       try {
-        wakeStream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        if (!owwEngine) {
+          const mod = await import('./oww/WakeWordEngine.js');
+          const WakeWordEngine = mod.default || mod.WakeWordEngine;
+          owwEngine = new WakeWordEngine({
+            baseAssetUrl: './oww/models',
+            ortWasmPath: 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/',
+            keywords: ['hey_jarvis'],
+            detectionThreshold: 0.45,
+            cooldownMs: 3500
+          });
+          await owwEngine.load();
+        }
+        if (owwUnsub) { try { owwUnsub(); } catch(e) {} }
+        owwUnsub = owwEngine.on('detect', async ({ keyword, score }) => {
+          if (!wakeActive) return;
+          if (st) st.textContent = `✨ 호출됨! (${keyword} ${(score*100).toFixed(0)}%)`;
+          try { await owwEngine.stop(); } catch(e) {}
+          await playWakeChime();
+          setTimeout(() => {
+            const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SR) {
+              if (wakeActive) owwEngine.start().catch(() => {});
+              return;
+            }
+            const rec = new SR();
+            rec.lang = 'ko-KR';
+            rec.interimResults = false;
+            setState('listening');
+            showSpeech('네? 말씀하세요 🎙️', 5000);
+            let answered = false;
+            rec.onresult = async (ev) => {
+              answered = true;
+              const txt = (ev.results[0][0].transcript || '').trim();
+              if (txt) await askMiniPc(txt);
+              setTimeout(() => { if (wakeActive) owwEngine.start().catch(() => {}); }, 2500);
+            };
+            rec.onerror = () => {
+              if (!answered) {
+                setState(localStorage.getItem('claude_pet_state') || 'idle');
+                if (wakeActive) owwEngine.start().catch(() => {});
+              }
+            };
+            rec.onend = () => {
+              if (!answered && wakeActive) {
+                setState(localStorage.getItem('claude_pet_state') || 'idle');
+                owwEngine.start().catch(() => {});
+              }
+            };
+            rec.start();
+          }, 550);
         });
-        const AC = window.AudioContext || window.webkitAudioContext;
-        wakeAudioCtx = new AC();
-        const src = wakeAudioCtx.createMediaStreamSource(wakeStream);
-        const analyser = wakeAudioCtx.createAnalyser();
-        analyser.fftSize = 1024;
-        src.connect(analyser);
-        const buf = new Float32Array(analyser.fftSize);
-        if (st) st.textContent = '👂 무음 마이크 대기 중 (시스템 띠링 소리 없음)';
-
-        let speaking = false;
-        let lastLoudAt = 0;
-        let recStartedAt = 0;
-        let chunks = [];
-
-        wakeTimer = setInterval(() => {
-          if (!wakeActive || wakePaused || wakeSending) return;
-          analyser.getFloatTimeDomainData(buf);
-          let sum = 0;
-          for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
-          const rms = Math.sqrt(sum / buf.length);
-          const now = Date.now();
-
-          if (rms > 0.025) {
-            lastLoudAt = now;
-            if (!speaking) {
-              speaking = true;
-              recStartedAt = now;
-              chunks = [];
-              try {
-                const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
-                wakeRecorder = new MediaRecorder(wakeStream, { mimeType: mime });
-                wakeRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
-                wakeRecorder.onstop = () => {
-                  const blob = new Blob(chunks, { type: wakeRecorder.mimeType || 'audio/webm' });
-                  if (blob.size > 1500 && wakeActive) sendListenClip(blob);
-                };
-                wakeRecorder.start();
-                if (st) st.textContent = '🎙️ 목소리 감지됨... 듣는 중';
-              } catch (e) { speaking = false; }
-            }
-          }
-
-          if (speaking && ((now - lastLoudAt > 1100 && now - recStartedAt > 900) || now - recStartedAt > 5000)) {
-            speaking = false;
-            if (wakeRecorder && wakeRecorder.state === 'recording') {
-              try { wakeRecorder.stop(); } catch (e) {}
-            }
-          }
-        }, 80);
+        await owwEngine.start();
+        if (st) st.textContent = '👂 "헤이 자비스" 대기 중 (0.1초 무음 · 램 0MB)';
+        playTone(1046.5, 0, 0.14, 'sine', 0.08);
+        playTone(1568.0, 0.08, 0.2, 'sine', 0.08);
       } catch (e) {
         wakeActive = false;
         localStorage.setItem('claude_pet_wake', 'off');
         document.getElementById('wakeBtn').classList.remove('on');
         document.getElementById('micFab').classList.remove('active');
-        if (st) st.textContent = '❌ 마이크 권한 필요 (' + e.message + ')';
-        showSpeech('마이크 권한을 허용해 주세요! (폰 펴고 크롬에서 허용)', 3200);
-      }
-    }
-
-    async function sendListenClip(blob) {
-      const tok = getBridgeToken();
-      const st = document.getElementById('bridgeStatusText');
-      if (!tok || wakeSending) return;
-      wakeSending = true;
-      try {
-        const b64 = await new Promise((resolve, reject) => {
-          const r = new FileReader();
-          r.onload = () => resolve((r.result || '').toString().split(',')[1] || '');
-          r.onerror = reject;
-          r.readAsDataURL(blob);
-        });
-        const res = await fetch(PET_BRIDGE_URL + '/pet/listen', {
-          method: 'POST',
-          headers: { 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ audioBase64: b64, mimeType: blob.type || 'audio/webm' })
-        });
-        if (!res.ok) {
-          if (st) st.textContent = '⏳ 미니PC /pet/listen 미연결 (HTTP ' + res.status + ')';
-          return;
-        }
-        const data = await res.json();
-        if (data.transcript && st) st.textContent = '👂 들림: "' + data.transcript + '"';
-        if (data.woke) {
-          wakePaused = true;
-          const reply = data.reply || '네, 말씀하세요!';
-          const duration = Math.min(8000, Math.max(2600, reply.length * 110));
-          setState('talking', duration);
-          showSpeech(reply, duration);
-          await speakKorean(reply, data.audioBase64 || null);
-          setTimeout(() => { wakePaused = false; }, Math.max(1800, duration));
-        } else if (st && !data.transcript) {
-          st.textContent = '👂 무음 마이크 대기 중 (시스템 띠링 소리 없음)';
-        }
-      } catch (e) {
-        if (st) st.textContent = '⚠️ 전송 오류: ' + e.message;
-      } finally {
-        wakeSending = false;
+        if (st) st.textContent = '❌ 호출어 로딩 실패 (' + e.message + ')';
+        showSpeech('호출어 실행 실패: ' + e.message, 3200);
       }
     }
 
