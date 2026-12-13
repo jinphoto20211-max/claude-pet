@@ -526,7 +526,7 @@
 
   <div class="controls">
     <div class="card">
-      <div class="card-title"><span>화면 스타일 · v2.6</span></div>
+      <div class="card-title"><span>화면 스타일 · v2.7</span></div>
       <div class="pill-grid" id="viewPills">
         <button class="pill active" data-view="figure" onclick="setViewMode('figure')">🧡 3D 피규어</button>
         <button class="pill" data-view="face" onclick="setViewMode('face')">🖥️ 꽉 찬 얼굴</button>
@@ -779,11 +779,11 @@
 
     function triggerTumble() {
       beep(420, 0.08);
-      vx = (Math.random() > 0.5 ? 1 : -1) * (6 + Math.random() * 4);
-      vy = -8 - Math.random() * 3;
-      vrot = (Math.random() > 0.5 ? 1 : -1) * 18;
+      vx = (Math.random() > 0.5 ? 1 : -1) * (8 + Math.random() * 5);
+      vy = -10 - Math.random() * 4;
+      vrot = (Math.random() > 0.5 ? 1 : -1) * 28;
       hasPhysics = true;
-      setState('alert', 1600);
+      setState('alert', 1800);
       showSpeech('으악! 데굴데굴 굴러가요 🌀', 2000);
     }
 
@@ -1099,8 +1099,8 @@
       const sh = stageEl ? stageEl.clientHeight : 280;
       const mw = mascotWrap.clientWidth || 160;
       const mh = mascotWrap.clientHeight || 140;
-      const maxX = Math.max(36, (sw - mw) * 0.5 - 8);
-      const maxY = Math.max(24, (sh - mh) * 0.5 - 12);
+      const maxX = Math.max(55, (sw - mw * 0.72) * 0.5);
+      const maxY = Math.max(45, (sh - mh * 0.72) * 0.5);
 
       if (!dragging) {
         const isMoving = Math.abs(vx) > 0.08 || Math.abs(vy) > 0.08 || Math.abs(vrot) > 0.2 || (hasPhysics && py < maxY - 1);
