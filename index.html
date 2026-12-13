@@ -361,21 +361,21 @@
     .acc-img.on { display: block; }
 
     #accHeadset {
-      width: 54%;
-      top: 17%;
+      width: 38%;
+      top: 4%;
       transform: translateX(-50%);
     }
 
     #accSanta {
-      width: 42%;
-      top: 7%;
-      left: 50%;
+      width: 31%;
+      top: -5%;
+      left: 49%;
       transform: translateX(-50%) rotate(-6deg);
     }
 
     #accUmbrella {
-      width: 66%;
-      top: -2%;
+      width: 58%;
+      top: -13%;
       transform: translateX(-50%);
       animation: umbBob 3.4s ease-in-out infinite;
     }
@@ -731,7 +731,7 @@
     <div class="card">
       <div class="card-title"><span>캐릭터 & 뮤즈 커스텀</span></div>
       <div class="pill-grid" id="charThemePills" style="margin-bottom:6px;">
-        <button class="pill" data-theme="muse" onclick="setCharTheme('muse')">🎧 뮤즈 (기본)</button>
+        <button class="pill" data-theme="muse" onclick="setCharTheme('muse')">🧸 뮤즈 3D</button>
         <button class="pill" data-theme="claude" onclick="setCharTheme('claude')">🧡 클로드 3D</button>
       </div>
       <div class="pill-grid" id="museColorPills" style="margin-bottom:6px;">
@@ -746,11 +746,6 @@
       <div class="pill-grid" id="umbAutoPills" style="margin-bottom:6px;">
         <button class="pill" data-umb="on" onclick="setUmbAuto('on')">☔ 비 오면 자동으로 우산</button>
         <button class="pill" data-umb="off" onclick="setUmbAuto('off')">비 와도 그냥 맞기</button>
-      </div>
-      <div class="pill-grid" id="outfitPills">
-        <button class="pill" data-outfit="none" onclick="setOutfit('none')">기본</button>
-        <button class="pill" data-outfit="santa" onclick="setOutfit('santa')">🎄 산타 모자</button>
-        <button class="pill" data-outfit="dino" onclick="setOutfit('dino')">🦕 공룡 뿔</button>
       </div>
     </div>
 
