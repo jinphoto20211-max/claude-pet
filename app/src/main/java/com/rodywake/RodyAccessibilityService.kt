@@ -66,22 +66,28 @@ class RodyAccessibilityService : AccessibilityService() {
         if (step == 1) {
             val callNode = findMatchingNode(
                 nodes,
-                include = listOf("call", "voice", "audio", "talk", "전화", "통화", "음성", "말하기"),
-                exclude = listOf("end", "hang", "mute", "종료", "끊기", "음소거")
+                include = listOf("call", "전화", "통화"),
+                exclude = listOf("end", "hang", "mute", "mic", "dictat", "input", "record", "종료", "끊기", "음소거", "마이크", "입력", "녹음")
             )
             if (callNode != null) {
                 callNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 step = 2
                 sendStatus("📞 통화 버튼 클릭! 최대화 찾는 중...")
-                scheduleCheck(1300L)
+                scheduleCheck(1500L)
                 return
             }
+            val dump = nodes.mapNotNull { n ->
+                val lbl = listOfNotNull(n.contentDescription, n.text, n.viewIdResourceName?.substringAfterLast("/"))
+                    .joinToString("|").trim()
+                if (lbl.isBlank()) null else lbl
+            }.distinct().take(10).joinToString(", ")
+            if (dump.isNotBlank()) sendStatus("통화 버튼 탐색 중... [$dump]")
             scheduleCheck(600L)
         } else if (step == 2) {
             val maxNode = findMatchingNode(
                 nodes,
                 include = listOf("expand", "maximize", "full", "fullscreen", "enlarge", "최대화", "전체", "확대", "크게"),
-                exclude = listOf("minimize", "collapse", "축소", "최소화")
+                exclude = listOf("minimize", "collapse", "shrink", "축소", "최소화")
             )
             if (maxNode != null) {
                 maxNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
