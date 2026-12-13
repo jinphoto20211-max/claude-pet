@@ -551,7 +551,7 @@
 
   <div class="controls">
     <div class="card">
-      <div class="card-title"><span>화면 스타일 · v3.9</span></div>
+      <div class="card-title"><span>화면 스타일 · v4.0</span></div>
       <div class="pill-grid" id="viewPills">
         <button class="pill active" data-view="figure" onclick="setViewMode('figure')">🧡 3D 피규어</button>
         <button class="pill" data-view="face" onclick="setViewMode('face')">🖥️ 꽉 찬 얼굴</button>
@@ -1095,12 +1095,12 @@
     }
 
     let wakeActive = false;
-    let wakeRec = null;
     let wakePaused = false;
-    let wakeRestartTimer = null;
-    let lastWakeHit = 0;
-    let awaitingCommand = false;
-    let cmdTimer = null;
+    let wakeStream = null;
+    let wakeAudioCtx = null;
+    let wakeTimer = null;
+    let wakeRecorder = null;
+    let wakeSending = false;
 
     let wakeSoundType = localStorage.getItem('claude_pet_wake_sound') || 'chime_voice';
 
@@ -1152,129 +1152,143 @@
 
     function toggleWakeWord() {
       const btn = document.getElementById('wakeBtn');
+      const st = document.getElementById('bridgeStatusText');
       if (wakeActive) {
         wakeActive = false;
         localStorage.setItem('claude_pet_wake', 'off');
-        if (wakeRec) { try { wakeRec.abort(); } catch(e) {} wakeRec = null; }
+        clearInterval(wakeTimer); wakeTimer = null;
+        if (wakeRecorder && wakeRecorder.state === 'recording') { try { wakeRecorder.stop(); } catch(e) {} }
+        if (wakeStream) { wakeStream.getTracks().forEach(t => t.stop()); wakeStream = null; }
+        if (wakeAudioCtx) { try { wakeAudioCtx.close(); } catch(e) {} wakeAudioCtx = null; }
         btn.classList.remove('on');
         document.getElementById('micFab').classList.remove('active');
-        showSpeech('음성 호출 대기를 껐어요 👂', 1800);
+        showSpeech('무음 음성 대기를 껐어요 👂', 1800);
+        if (st) st.textContent = '무음 대기 꺼짐';
         return;
       }
       if (!getBridgeToken()) {
         showSpeech('먼저 펫 브리지 토큰을 저장해 주세요!', 2200);
         return;
       }
-      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR) {
-        showSpeech('이 브라우저에서는 상시 음성 인식이 안 돼요 😅', 2600);
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showSpeech('이 브라우저에서는 마이크 감지가 안 돼요 😅', 2600);
         return;
       }
       wakeActive = true;
       localStorage.setItem('claude_pet_wake', 'on');
       btn.classList.add('on');
       document.getElementById('micFab').classList.add('active');
-      beep(780, 0.06);
-      showSpeech('"클로드!" 부르면 바로 대답할게요 👂✨', 2400);
+      playTone(1046.5, 0, 0.14, 'sine', 0.08);
+      playTone(1568.0, 0.08, 0.2, 'sine', 0.08);
+      showSpeech('무음 대기 ON! 이제 띠링 소리 없이 들어요 👂', 2400);
       startWakeLoop();
     }
 
-    function scheduleWakeRestart(ms) {
-      clearTimeout(wakeRestartTimer);
-      if (!wakeActive || wakePaused) return;
-      wakeRestartTimer = setTimeout(startWakeLoop, ms);
-    }
-
-    function startWakeLoop() {
-      clearTimeout(wakeRestartTimer);
-      if (!wakeActive || wakePaused) return;
-      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SR) return;
-      if (wakeRec) {
-        try { wakeRec.onend = null; wakeRec.onerror = null; wakeRec.abort(); } catch(e) {}
-        wakeRec = null;
-      }
+    async function startWakeLoop() {
+      if (!wakeActive) return;
       const st = document.getElementById('bridgeStatusText');
       try {
-        wakeRec = new SR();
-        wakeRec.lang = 'ko-KR';
-        wakeRec.continuous = false;
-        wakeRec.interimResults = true;
+        wakeStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
+        const AC = window.AudioContext || window.webkitAudioContext;
+        wakeAudioCtx = new AC();
+        const src = wakeAudioCtx.createMediaStreamSource(wakeStream);
+        const analyser = wakeAudioCtx.createAnalyser();
+        analyser.fftSize = 1024;
+        src.connect(analyser);
+        const buf = new Float32Array(analyser.fftSize);
+        if (st) st.textContent = '👂 무음 마이크 대기 중 (시스템 띠링 소리 없음)';
 
-        wakeRec.onstart = () => {
-          if (st) st.textContent = awaitingCommand ? '🎙️ 명령 듣는 중...' : '👂 마이크 대기 중... ("클로드"라고 불러보세요)';
-        };
+        let speaking = false;
+        let lastLoudAt = 0;
+        let recStartedAt = 0;
+        let chunks = [];
 
-        wakeRec.onresult = async (ev) => {
-          if (Date.now() - lastWakeHit < 1400) return;
-          const res = ev.results[ev.results.length - 1];
-          if (!res) return;
-          const said = (res[0].transcript || '').trim();
-          if (!said) return;
-          if (st) st.textContent = '👂 들림: "' + said + '"';
+        wakeTimer = setInterval(() => {
+          if (!wakeActive || wakePaused || wakeSending) return;
+          analyser.getFloatTimeDomainData(buf);
+          let sum = 0;
+          for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+          const rms = Math.sqrt(sum / buf.length);
+          const now = Date.now();
 
-          const wakeRegex = /(클\s*로\s*드|글\s*로\s*드|플\s*로\s*드|claude)(야|아|님)?/i;
-
-          if (awaitingCommand) {
-            if (!res.isFinal) return;
-            awaitingCommand = false;
-            clearTimeout(cmdTimer);
-            lastWakeHit = Date.now();
-            wakePaused = true;
-            try { wakeRec.stop(); } catch(e) {}
-            await askMiniPc(said);
-            setTimeout(() => { wakePaused = false; startWakeLoop(); }, 3000);
-            return;
-          }
-
-          const m = said.match(wakeRegex);
-          if (m && Date.now() - lastWakeHit > 4500) {
-            const rest = said.slice(m.index + m[0].length).replace(/^[,\s]+/, '').trim();
-            if (res.isFinal && rest.length >= 2) {
-              lastWakeHit = Date.now();
-              playTone(1046.5, 0, 0.14, 'sine', 0.08);
-              playTone(1568.0, 0.08, 0.2, 'sine', 0.08);
-              wakePaused = true;
-              try { wakeRec.stop(); } catch(e) {}
-              await askMiniPc(rest);
-              setTimeout(() => { wakePaused = false; startWakeLoop(); }, 3000);
-            } else if (!rest || !res.isFinal) {
-              lastWakeHit = Date.now();
-              playWakeChime();
-              setState('listening');
-              showSpeech('네? 말씀하세요 🎙️', 4500);
-              awaitingCommand = true;
-              clearTimeout(cmdTimer);
-              cmdTimer = setTimeout(() => {
-                awaitingCommand = false;
-                setState(localStorage.getItem('claude_pet_state') || 'idle');
-              }, 6000);
+          if (rms > 0.025) {
+            lastLoudAt = now;
+            if (!speaking) {
+              speaking = true;
+              recStartedAt = now;
+              chunks = [];
+              try {
+                const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
+                wakeRecorder = new MediaRecorder(wakeStream, { mimeType: mime });
+                wakeRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+                wakeRecorder.onstop = () => {
+                  const blob = new Blob(chunks, { type: wakeRecorder.mimeType || 'audio/webm' });
+                  if (blob.size > 1500 && wakeActive) sendListenClip(blob);
+                };
+                wakeRecorder.start();
+                if (st) st.textContent = '🎙️ 목소리 감지됨... 듣는 중';
+              } catch (e) { speaking = false; }
             }
           }
-        };
 
-        wakeRec.onend = () => {
-          wakeRec = null;
-          scheduleWakeRestart(450);
-        };
-        wakeRec.onerror = (err) => {
-          const code = err ? err.error : 'unknown';
-          if (code === 'not-allowed' || code === 'service-not-allowed') {
-            wakeActive = false;
-            localStorage.setItem('claude_pet_wake', 'off');
-            document.getElementById('wakeBtn').classList.remove('on');
-            document.getElementById('micFab').classList.remove('active');
-            showSpeech('마이크 권한을 허용해 주세요! (폰 펴고 크롬에서 허용)', 3400);
-            if (st) st.textContent = '❌ 마이크 권한 거부됨 (' + code + ')';
-            return;
+          if (speaking && ((now - lastLoudAt > 1100 && now - recStartedAt > 900) || now - recStartedAt > 5000)) {
+            speaking = false;
+            if (wakeRecorder && wakeRecorder.state === 'recording') {
+              try { wakeRecorder.stop(); } catch (e) {}
+            }
           }
-          if (st && code !== 'no-speech' && code !== 'aborted') {
-            st.textContent = '⚠️ 음성 인식 오류: ' + code;
-          }
-          scheduleWakeRestart(900);
-        };
-        wakeRec.start();
-      } catch (e) {}
+        }, 80);
+      } catch (e) {
+        wakeActive = false;
+        localStorage.setItem('claude_pet_wake', 'off');
+        document.getElementById('wakeBtn').classList.remove('on');
+        document.getElementById('micFab').classList.remove('active');
+        if (st) st.textContent = '❌ 마이크 권한 필요 (' + e.message + ')';
+        showSpeech('마이크 권한을 허용해 주세요! (폰 펴고 크롬에서 허용)', 3200);
+      }
+    }
+
+    async function sendListenClip(blob) {
+      const tok = getBridgeToken();
+      const st = document.getElementById('bridgeStatusText');
+      if (!tok || wakeSending) return;
+      wakeSending = true;
+      try {
+        const b64 = await new Promise((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => resolve((r.result || '').toString().split(',')[1] || '');
+          r.onerror = reject;
+          r.readAsDataURL(blob);
+        });
+        const res = await fetch(PET_BRIDGE_URL + '/pet/listen', {
+          method: 'POST',
+          headers: { 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ audioBase64: b64, mimeType: blob.type || 'audio/webm' })
+        });
+        if (!res.ok) {
+          if (st) st.textContent = '⏳ 미니PC /pet/listen 미연결 (HTTP ' + res.status + ')';
+          return;
+        }
+        const data = await res.json();
+        if (data.transcript && st) st.textContent = '👂 들림: "' + data.transcript + '"';
+        if (data.woke) {
+          wakePaused = true;
+          const reply = data.reply || '네, 말씀하세요!';
+          const duration = Math.min(8000, Math.max(2600, reply.length * 110));
+          setState('talking', duration);
+          showSpeech(reply, duration);
+          await speakKorean(reply, data.audioBase64 || null);
+          setTimeout(() => { wakePaused = false; }, Math.max(1800, duration));
+        } else if (st && !data.transcript) {
+          st.textContent = '👂 무음 마이크 대기 중 (시스템 띠링 소리 없음)';
+        }
+      } catch (e) {
+        if (st) st.textContent = '⚠️ 전송 오류: ' + e.message;
+      } finally {
+        wakeSending = false;
+      }
     }
 
     let motionBound = false;
