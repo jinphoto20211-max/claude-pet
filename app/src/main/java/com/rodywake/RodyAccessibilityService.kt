@@ -1,10 +1,7 @@
 package com.rodywake
 
 import android.accessibilityservice.AccessibilityService
-import android.accessibilityservice.GestureDescription
 import android.content.Intent
-import android.graphics.Path
-import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
@@ -13,13 +10,16 @@ import android.view.accessibility.AccessibilityNodeInfo
 class RodyAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile var instance: RodyAccessibilityService? = null
-        @Volatile var step = 0 // 0=idle, 1=click call, 2=click maximize
+        @Volatile var active = false
         @Volatile var deadline = 0L
+        @Volatile var callClickCount = 0
 
         fun triggerAutoCallAndMaximize() {
-            step = 1
-            deadline = System.currentTimeMillis() + 14000L
-            instance?.scheduleCheck(700L)
+            active = true
+            callClickCount = 0
+            deadline = System.currentTimeMillis() + 18000L
+            // Muse 앱 로딩에 1.8~2초 걸리므로 첫 체크는 1.8초 뒤에 실행
+            instance?.scheduleCheck(1800L)
         }
     }
 
@@ -32,13 +32,13 @@ class RodyAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (step == 0) return
+        if (!active) return
         if (System.currentTimeMillis() > deadline) {
-            step = 0
+            active = false
             return
         }
         if (event?.packageName?.toString() == "com.facebook.aura") {
-            scheduleCheck(350L)
+            scheduleCheck(400L)
         }
     }
 
@@ -48,9 +48,9 @@ class RodyAccessibilityService : AccessibilityService() {
     }
 
     private fun processWindow() {
-        if (step == 0) return
+        if (!active) return
         if (System.currentTimeMillis() > deadline) {
-            step = 0
+            active = false
             sendStatus("자동 터치 시간 초과 (버튼 못 찾음)")
             return
         }
@@ -63,40 +63,46 @@ class RodyAccessibilityService : AccessibilityService() {
 
         val nodes = collectClickableNodes(root)
 
-        if (step == 1) {
-            val callNode = findMatchingNode(
-                nodes,
-                include = listOf("call", "전화", "통화"),
-                exclude = listOf("end", "hang", "mute", "mic", "dictat", "input", "record", "종료", "끊기", "음소거", "마이크", "입력", "녹음")
-            )
-            if (callNode != null) {
-                callNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                step = 2
-                sendStatus("📞 통화 버튼 클릭! 최대화 찾는 중...")
-                scheduleCheck(1500L)
-                return
-            }
-            val dump = nodes.mapNotNull { n ->
-                val lbl = listOfNotNull(n.contentDescription, n.text, n.viewIdResourceName?.substringAfterLast("/"))
-                    .joinToString("|").trim()
-                if (lbl.isBlank()) null else lbl
-            }.distinct().take(10).joinToString(", ")
-            if (dump.isNotBlank()) sendStatus("통화 버튼 탐색 중... [$dump]")
-            scheduleCheck(600L)
-        } else if (step == 2) {
-            val maxNode = findMatchingNode(
-                nodes,
-                include = listOf("expand", "maximize", "full", "fullscreen", "enlarge", "최대화", "전체", "확대", "크게"),
-                exclude = listOf("minimize", "collapse", "shrink", "축소", "최소화")
-            )
-            if (maxNode != null) {
-                maxNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                step = 0
-                sendStatus("✅ 통화 + 최대화 완료!")
-                return
-            }
-            scheduleCheck(600L)
+        // 1. 최대화 버튼이 이미 보이면 즉시 클릭하고 완료!
+        val maxNode = findMatchingNode(
+            nodes,
+            include = listOf("expand", "maximize", "full", "fullscreen", "enlarge", "최대화", "전체", "확대", "크게"),
+            exclude = listOf("minimize", "collapse", "shrink", "축소", "최소화")
+        )
+        if (maxNode != null) {
+            maxNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            active = false
+            sendStatus("✅ 통화 + 최대화 완료!")
+            return
         }
+
+        // 2. 통화 종료 버튼이 보이면 통화는 이미 연결된 상태 -> 최대화 버튼 대기
+        val inCallNode = findMatchingNode(
+            nodes,
+            include = listOf("end", "hang", "종료", "끊기"),
+            exclude = emptyList()
+        )
+        if (inCallNode != null) {
+            scheduleCheck(500L)
+            return
+        }
+
+        // 3. 아직 통화 화면 진입 전이면 통화 버튼 클릭 (연결될 때까지 1초마다 자동 재시도)
+        val callNode = findMatchingNode(
+            nodes,
+            include = listOf("call", "전화", "통화"),
+            exclude = listOf("end", "hang", "mute", "mic", "dictat", "input", "record", "종료", "끊기", "음소거", "마이크", "입력", "녹음")
+        )
+        if (callNode != null) {
+            callNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            callClickCount++
+            sendStatus("📞 통화 버튼 클릭 ($callClickCount 회)...")
+            // 통화 연결 여부 확인 후 안 넘어갔으면 1초 뒤 재클릭
+            scheduleCheck(1000L)
+            return
+        }
+
+        scheduleCheck(600L)
     }
 
     private fun collectClickableNodes(node: AccessibilityNodeInfo): List<AccessibilityNodeInfo> {
