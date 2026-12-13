@@ -83,6 +83,7 @@ class WakeService : Service() {
                         } catch (_: Exception) {}
 
                         recorder.stop()
+                        RodyAccessibilityService.triggerAutoCallAndMaximize()
                         launchTarget(targetPkg)
                         Thread.sleep(15000)
                         if (keepRunning) {

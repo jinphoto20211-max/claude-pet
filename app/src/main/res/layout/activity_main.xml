@@ -90,4 +90,11 @@
         android:layout_marginTop="20dp"
         android:text="🧪 Muse 앱 열기 테스트" />
 
+    <Button
+        android:id="@+id/btnAccessibility"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="⚙️ 접근성(통화·최대화 자동 터치) 켜기" />
+
 </LinearLayout>

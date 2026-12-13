@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Button
 import android.widget.RadioGroup
 import android.widget.SeekBar
@@ -40,6 +41,7 @@ class MainActivity : AppCompatActivity() {
         val btnStart = findViewById<Button>(R.id.btnStart)
         val btnStop = findViewById<Button>(R.id.btnStop)
         val btnTestMuse = findViewById<Button>(R.id.btnTestMuse)
+        val btnAccessibility = findViewById<Button>(R.id.btnAccessibility)
 
         sbThreshold.progress = 65
         tvThreshold.text = "감도 기준: 0.65 (낮을수록 잘 반응)"
@@ -78,6 +80,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnTestMuse.setOnClickListener {
+            RodyAccessibilityService.triggerAutoCallAndMaximize()
             val launch = packageManager.getLaunchIntentForPackage("com.facebook.aura")
             if (launch != null) {
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -85,6 +88,10 @@ class MainActivity : AppCompatActivity() {
             } else {
                 Toast.makeText(this, "Muse 앱(com.facebook.aura)을 찾을 수 없습니다.", Toast.LENGTH_SHORT).show()
             }
+        }
+
+        btnAccessibility.setOnClickListener {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
     }
 
